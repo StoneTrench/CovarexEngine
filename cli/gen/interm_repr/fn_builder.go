@@ -6,134 +6,141 @@ import (
 	"github.com/StoneTrench/CovarexEngine/cli/gen/types"
 )
 
-type fnBuilder struct {
-	TypColl       *TColl
-	NameC         *NameCount
-	Func          *FuncDecl
-	Block         []Instr
-	Buffer        Name
-	BufferMinSize int
+type bufferMode uint8
+
+const (
+	// BufferModeWrite means that we have to encode and write to the wire buffer.
+	BufferModeWrite bufferMode = iota
+
+	// BufferModeRead means that we have to read from the wire buffer and decode.
+	BufferModeRead
+)
+
+var FnBufferWrite = map[types.TypeKind]string{
+	types.TypeKindU8:  "BufferWriteU8",
+	types.TypeKindU16: "BufferWriteU16",
+	types.TypeKindU32: "BufferWriteU32",
+	types.TypeKindU64: "BufferWriteU64",
+
+	types.TypeKindI8:  "BufferWriteI8",
+	types.TypeKindI16: "BufferWriteI16",
+	types.TypeKindI32: "BufferWriteI32",
+	types.TypeKindI64: "BufferWriteI64",
+
+	types.TypeKindF32: "BufferWriteF32",
+	types.TypeKindF64: "BufferWriteF64",
+
+	types.TypeKindBool:   "BufferWriteBool",
+	types.TypeKindString: "BufferWriteString",
+	types.TypeKindUsize:  "BufferWriteUsize",
+}
+var FnBufferRead = map[types.TypeKind]string{
+	types.TypeKindU8:  "BufferReadU8",
+	types.TypeKindU16: "BufferReadU16",
+	types.TypeKindU32: "BufferReadU32",
+	types.TypeKindU64: "BufferReadU64",
+
+	types.TypeKindI8:  "BufferReadI8",
+	types.TypeKindI16: "BufferReadI16",
+	types.TypeKindI32: "BufferReadI32",
+	types.TypeKindI64: "BufferReadI64",
+
+	types.TypeKindF32: "BufferReadF32",
+	types.TypeKindF64: "BufferReadF64",
+
+	types.TypeKindBool:   "BufferReadBool",
+	types.TypeKindString: "BufferReadString",
+	types.TypeKindUsize:  "BufferReadUsize",
 }
 
-func (b *fnBuilder) Ref(t types.IType) types.TypeRef {
-	return b.TypColl.Ref(t)
+type fnBuilder struct {
+	Func   *FuncDecl
+	NameC  NameCount
+	Buffer Name
+	Mode   bufferMode
 }
-func (b *fnBuilder) Body(t types.TypeRef) (types.IType, error) {
-	return b.TypColl.Body(t)
-}
-func (b *fnBuilder) Next(t types.TypeRef) Name {
+
+func (b *fnBuilder) Next(t *types.Type) Name {
 	return b.NameC.Next(t)
 }
-func (b *fnBuilder) NextT(t types.IType) Name {
-	return b.Next(b.Ref(t))
-}
 
-func (b *fnBuilder) Write(i Instr) *Instr {
-	i.Func = b.Func
-	i.Index = len(b.Block)
-	b.Block = append(b.Block, i)
-	return &b.Block[len(b.Block)-1]
-}
-func (b *fnBuilder) WriteBuf(mode ir_writer_mode, kind string, input Name) *Instr {
-	b.BufferMinSize += sizeof(b.TypColl, input.Type)
-	switch mode {
-	case WRITE_TO_BUFFER:
-		return b.Write(Instr{Kind: kind, Input: []Name{b.Buffer, input}, Output: []Name{}})
-	case READ_FROM_BUFFER:
-		return b.Write(Instr{Kind: kind, Input: []Name{b.Buffer}, Output: []Name{input}})
+func ValidateInstr(instr *Instr) error {
+	signature, ok := InstrSignatures[instr.Kind]
+	if !ok {
+		return fmt.Errorf("unknown instruction %q", instr.Kind)
 	}
-	return nil
-}
-func (b *fnBuilder) Write_0x1(kind string, output Name) *Instr {
-	return b.Write(Instr{Kind: kind, Input: []Name{}, Output: []Name{output}})
-}
-func (b *fnBuilder) Write_1x0(kind string, input Name) *Instr {
-	return b.Write(Instr{Kind: kind, Input: []Name{input}, Output: []Name{}})
-}
-func (b *fnBuilder) Write_1x1(kind string, input Name, output Name) *Instr {
-	return b.Write(Instr{Kind: kind, Input: []Name{input}, Output: []Name{output}})
-}
-func (b *fnBuilder) Write_2x0(kind string, input_1 Name, input_2 Name) *Instr {
-	return b.Write(Instr{Kind: kind, Input: []Name{input_1, input_2}, Output: []Name{}})
-}
-func (b *fnBuilder) Write_2x1(kind string, input_1 Name, input_2 Name, output Name) *Instr {
-	return b.Write(Instr{Kind: kind, Input: []Name{input_1, input_2}, Output: []Name{output}})
-}
-func (b *fnBuilder) Write_3x0(kind string, input_1 Name, input_2 Name, input_3 Name) *Instr {
-	return b.Write(Instr{Kind: kind, Input: []Name{input_1, input_2, input_3}, Output: []Name{}})
-}
-func (b *fnBuilder) Write_nop(message string) *Instr {
-	return b.Write(Instr{Kind: op_nop_comment, Text: message})
-	// return nil
-}
 
-func (b *fnBuilder) MakeBuffer() *Instr {
-	return b.Write_0x1(op_buffer_make, b.Buffer)
-}
-func (b *fnBuilder) MakeBufferFromRaw(p, l Name) *Instr {
-	return b.Write_2x1(op_buffer_make_from_raw, p, l, b.Buffer)
-}
-func (b *fnBuilder) FreeBuffer() *Instr {
-	return b.Write_1x0(op_buffer_free, b.Buffer)
-}
-func (b *fnBuilder) BufferPointer(out Name) *Instr {
-	return b.Write_1x1(op_buffer_pointer, b.Buffer, out)
-}
-func (b *fnBuilder) BufferLength(out Name) *Instr {
-	return b.Write_1x1(op_buffer_length, b.Buffer, out)
-}
-func (b *fnBuilder) WriteMemoryU32(addr, val Name) *Instr {
-	return b.Write_2x0(op_host_write_memory_u32, addr, val)
-}
-func (b *fnBuilder) NopComment(text string) *Instr {
-	return b.Write_nop(text)
-}
+	if len(instr.Args) != len(signature) {
+		return fmt.Errorf(
+			"instruction %q: expected %d arguments, got %d",
+			instr.Kind, len(signature), len(instr.Args),
+		)
+	}
 
-func (b *fnBuilder) Serialize(m ir_writer_mode, names []Name) []error {
-	err_list := []error{}
-	for _, v := range names {
-		if err := bufWrite_name(b, m, v); err != nil {
-			err_list = append(err_list, fmt.Errorf("failed to serialize (%s): %w", v.Name, err))
+	for i, expected := range signature {
+		if expected == ArgKindAny {
 			continue
 		}
-	}
-	return err_list
-}
-
-func sizeof(c *TColl, p types.TypeRef) int {
-	body, err := c.Body(p)
-	if err != nil {
-		return 0
-	}
-
-	if p, ok := body.(types.TypePrimitive); ok {
-		switch p {
-		case types.TypeP_u8:
-			return 1
-		case types.TypeP_u16:
-			return 2
-		case types.TypeP_u32:
-			return 4
-		case types.TypeP_u64:
-			return 8
-
-		case types.TypeP_i8:
-			return 1
-		case types.TypeP_i16:
-			return 2
-		case types.TypeP_i32:
-			return 4
-		case types.TypeP_i64:
-			return 8
-
-		case types.TypeP_f32:
-			return 4
-		case types.TypeP_f64:
-			return 8
-
-		case types.TypeP_usize:
-			return 4
+		if instr.Args[i].Kind != expected {
+			return fmt.Errorf(
+				"instruction %q argument %d: expected %v, got %v",
+				instr.Kind, i, expected, instr.Args[i].Kind,
+			)
 		}
 	}
-	return 0
+
+	return nil
+}
+
+func (b *fnBuilder) Emit(kind InstrKind, args ...Argument) error {
+	i := Instr{
+		Func:  b.Func,
+		Kind:  kind,
+		Index: len(b.Func.Block),
+		Args:  args,
+	}
+	if err := ValidateInstr(&i); err != nil {
+		return err
+	}
+	b.Func.Block = append(b.Func.Block, i)
+	return nil
+}
+func (b *fnBuilder) WirePrimitive(name Name) error {
+	var m map[types.TypeKind]string
+	switch b.Mode {
+	case BufferModeWrite:
+		m = FnBufferWrite
+	case BufferModeRead:
+		m = FnBufferRead
+	}
+	var fn string
+	if m != nil {
+		var ok bool
+		fn, ok = m[name.Type.Kind]
+		if !ok {
+			return fmt.Errorf("cannot write non primitive %s directly to buffer", name.Type.Kind)
+		}
+	}
+	switch b.Mode {
+	case BufferModeWrite:
+		return b.Emit(InstrCall,
+			NewArgString(fn),
+			NewArgVargs(NewArgName(b.Buffer), NewArgName(name)),
+			NewArgArgs(nil),
+		)
+	case BufferModeRead:
+		return b.Emit(InstrCall,
+			NewArgString(fn),
+			NewArgVargs(NewArgName(b.Buffer)),
+			NewArgVargs(NewArgName(name)),
+		)
+	}
+
+	return nil
+}
+
+func (b *fnBuilder) SwapBlock(newBlock []Instr) (old []Instr) {
+	old = b.Func.Block
+	b.Func.Block = newBlock
+	return old
 }
