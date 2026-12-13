@@ -1,73 +1,83 @@
-{{define "emit_FuncDecl" -}}
-func {{.Name}}({{template "emit_Params" .Input}})({{template "emit_ParamTypes" .Output}})
-{{- template "emit_Block" .Block}}
-{{- end}}
+{{define "main"}}
+// Package {{ToSnakeCase .Name}} was auto generated using github.com/StoneTrench/CovarexEngine/cli/gen.
+package {{ToSnakeCase .Name}}
 
-{{block "main" . -}}
-// {{.Name}} was auto generated.
-package {{.Name}}
+import (
+	"context"
+	"math"
+	"unsafe"
+	. "github.com/StoneTrench/CovarexEngine/cli/gen/library"
 
-{{/* type HostBinding struct {
-	Name string
-	Method any
-} */}}
+	"github.com/tetratelabs/wazero/api"
+)
 
-{{range .Types}}{{template "emit_TypeDeclaration" .}}{{end}}
-{{range .Host}}{{template "emit_FuncDecl" .}}
+var _ Result[string, string]
+
+func wasmBufferConsume(buffer *[]byte, size int) {
+	*buffer = (*buffer)[size:]
+}
+
+func wasmWriteGuestOutput(ctx context.Context, mod api.Module, outputPointerPtr uint32, outputSizePtr uint32, buffer *[]byte) {
+	size := uint32(len(*buffer))
+	var ptr uint32
+	if size != 0 {
+		allocator := mod.ExportedFunction("__wasm_alloc")
+		if allocator == nil {
+			panic("guest module does not export __wasm_alloc")
+		}
+		results, err := allocator.Call(ctx, uint64(size))
+		if err != nil {
+			panic(err)
+		}
+		if len(results) != 1 {
+			panic("guest __wasm_alloc must return one value")
+		}
+		ptr = uint32(results[0])
+		if !mod.Memory().Write(ptr, *buffer) {
+			panic("WASM output buffer is out of bounds")
+		}
+	}
+	if !mod.Memory().WriteUint32Le(outputPointerPtr, ptr) {
+		panic("WASM output pointer slot is out of bounds")
+	}
+	if !mod.Memory().WriteUint32Le(outputSizePtr, size) {
+		panic("WASM output size slot is out of bounds")
+	}
+}
+
+{{range .Types}}type {{ ToPascalCase .Name}} {{template "emit_type" .Type}}
 {{end}}
-{{- end}}
 
-{{define "emit_call_args" -}}
-	{{range $i, $e := . -}}
-		{{if lt 0 $i -}}
-			{{- /* {{- if lt 1 $i -}},{{- end -}} */ -}}
-			,{{$e.Name}}
-		{{- end}}
-	{{- end}}
-{{- end}}
+{{range .Host}}{{template "emit_host_func" .}}{{end}}
 
-{{define "emit_simple_params" -}}
-	{{range $i, $e := . -}}
-		,{{$e.Name}} {{template "emit_Type" $e.Type}}
-	{{- end}}
-{{- end}}
+{{template "emit_common" .}}
+{{end}}
 
-{{define "emit_Instr" -}}
-	{{- if eq .Kind "Nop" -}}
-	{{- else if eq .Kind "Call" -}}
-
-		{{template "emit_ParamNames" .Output -}}
-		{{if gt (len .Output) 0}}:={{end -}}
-		{{(index .Input 0).Name}}(mod {{template "emit_call_args" .Input}})
-
-	{{- else if eq .Kind "MakeHostBinding" -}}
-
-		{{(index .Output 0).Name}} := {{template "emit_Type" (index .Output 0).Type}} {
-			Name: {{printf "%q" .Func.WasmName}},
-			Method: func({{template "emit_Params" .Input}}) {{template "emit_Block" .Block}},
-		}
-
-	{{- else if eq .Kind "WriteMemoryU32" -}}
-		mod.Memory().WriteUint32Le({{(index .Input 0).Name}}, {{(index .Input 1).Name}})
-		
-	{{- else if eq .Kind "MakeBufferFromRaw" -}}
-		{{(index .Output 0).Name}}, __ok := mod.Memory().Read({{(index .Input 0).Name}}, {{(index .Input 1).Name}})		
-		if !__ok { panic(fmt.Errorf("failed to copy buffer from guest [%d %d]", {{(index .Input 0).Name}}, {{(index .Input 1).Name}})) }
-
-	{{- else if eq .Kind "BufferPointer" -}}
-		var {{(index .Output 0).Name}} {{template "emit_Type" (index .Output 0).Type}}
-		__len :=len({{(index .Input 0).Name}})
-		if __len > 0 {
-			__res, __err := mod.ExportedFunction("malloc").Call(ctx, uint64(__len))
-			if __err != nil { panic(__err) }
-			{{(index .Output 0).Name}} = uint32(__res[0])
-			mod.Memory().Write({{(index .Output 0).Name}}, {{(index .Input 0).Name}})
-		}
-
-	{{- else if eq .Kind "FreeBuffer" -}}
-		// Free buffer {{(index .Input 0).Name}}
-	{{- else -}}{{template "impl_emit_Instr" .}}
-	{{- end -}}
-	{{- /* {{.StringPadding 1 " "}} */ -}}
-	{{/* //{{- .String -}} */}}
-{{- end}}
+{{define "emit_host_func"}}
+{{$callback := (index .Input 0)}}
+func {{ToPascalCase .Name -}}
+({{$callback.Name}} func(ctx context.Context, mod api.Module
+	{{- range $callback.Type.Inputs}}, {{.Name}} {{template "emit_type" .Type}}{{end -}}
+	)({{- template "emit_name_params" $callback.Type.Outputs -}}))(
+	{{- template "emit_name_types" .Output -}}
+) {
+	return {{template "emit_type" (index .Output 0).Type}}{
+		Name: {{printf "%q" .Name}},
+		Fn: func(ctx context.Context, mod api.Module
+			{{- if or (eq .AbiMode "read_write") (eq .AbiMode "write")}}, inputPtr uint32, inputSize uint32{{end -}}
+			{{- if or (eq .AbiMode "read_write") (eq .AbiMode "read")}}, outputPointerPtr uint32, outputSizePtr uint32{{end -}}
+		) {
+{{if or (eq .AbiMode "read_write") (eq .AbiMode "write")}}
+			inputBuffer, ok := mod.Memory().Read(inputPtr, inputSize)
+			if !ok { panic("WASM input buffer is out of bounds") }
+			{{.ReadBuffer.Name}} := &inputBuffer
+{{end}}
+			{{range .Block}}{{template "emit_instr" .}}
+			{{end}}
+{{if or (eq .AbiMode "read_write") (eq .AbiMode "read")}}
+			wasmWriteGuestOutput(ctx, mod, outputPointerPtr, outputSizePtr, {{.WriteBuffer.Name}})
+{{end}}
+		},
+	}
+}
+{{end}}

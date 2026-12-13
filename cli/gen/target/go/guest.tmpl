@@ -1,42 +1,84 @@
-{{define "emit_FuncDecl"}}
-//go:wasmimport {{.Module.WasmName}} {{.WasmName}}
-func _{{.Module.Name}}_{{.Name}}({{template "emit_Params" .WasmParams}})
-func {{.Name}}({{template "emit_Params" .Input}})({{template "emit_ParamTypes" .Output}})
-{{- template "emit_Block" .Block}}
-{{- end}}
+{{define "main" -}}
+// Package {{ToSnakeCase .Name}} was auto generated using github.com/StoneTrench/CovarexEngine/cli/gen.
+package {{ToSnakeCase .Name}}
 
-{{block "main" . -}}
-//go:build wasip1
-// {{.Name}} was auto generated.
-package {{.Name}}
-
-var (
-	allocMu sync.Mutex
-	allocs  = make(map[uint32][]byte)
+import (
+	"math"
+	"unsafe"
+	. "github.com/StoneTrench/CovarexEngine/cli/gen/library"
 )
 
-//go:wasmexport malloc
-func wasm_malloc(n uint32) uint32 {
-	if n == 0 {
+var _ Result[string, string]
+
+{{range .Guest}}
+	{{- if eq .AbiMode "read_write" -}}
+	//go:wasmimport {{.Module.Name}} {{.Name}}
+	func wasmImport{{ToPascalCase .Name}}(input unsafe.Pointer, inputSize uint32, outputPointer unsafe.Pointer, outputSize unsafe.Pointer)
+	{{- else if eq .AbiMode "read" -}}
+	//go:wasmimport {{.Module.Name}} {{.Name}}
+	func wasmImport{{ToPascalCase .Name}}(outputPointer unsafe.Pointer, outputSize unsafe.Pointer)
+	{{- else if eq .AbiMode "write" -}}
+	//go:wasmimport {{.Module.Name}} {{.Name}}
+	func wasmImport{{ToPascalCase .Name}}(input unsafe.Pointer, inputSize uint32)
+	{{- else if eq .AbiMode "void" -}}
+	//go:wasmimport {{.Module.Name}} {{.Name}}
+	func wasmImport{{ToPascalCase .Name}}()
+	{{- end}}
+{{end}}
+
+var wasmGuestAllocations = map[uint32][]byte{}
+var wasmGuestBufferAllocations = map[*[]byte]uint32{}
+
+//go:wasmexport __wasm_alloc
+func wasmAllocGuestBuffer(size uint32) uint32 {
+	if size == 0 {
 		return 0
 	}
-	buf := make([]byte, n)
-	ptr := uint32(uintptr(unsafe.Pointer(unsafe.SliceData(buf))))
-	allocMu.Lock()
-	allocs[ptr] = buf
-	allocMu.Unlock()
+	buffer := make([]byte, int(size))
+	ptr := uint32(uintptr(unsafe.Pointer(&buffer[0])))
+	wasmGuestAllocations[ptr] = buffer
 	return ptr
 }
 
-func wasm_free(ptr uint32) {
-	if ptr == 0 {
+func wasmRegisterGuestBuffer(buffer *[]byte, ptr unsafe.Pointer, size uint32) {
+	if size == 0 {
+		*buffer = nil
 		return
 	}
-	allocMu.Lock()
-	delete(allocs, ptr)
-	allocMu.Unlock()
+	if ptr == nil {
+		panic("WASM host returned a nil pointer for a non-empty buffer")
+	}
+	*buffer = unsafe.Slice((*byte)(ptr), int(size))
+	wasmGuestBufferAllocations[buffer] = uint32(uintptr(ptr))
 }
 
-{{range .Types}}{{template "emit_TypeDeclaration" .}}{{end}}
-{{range .Guest}}{{template "emit_FuncDecl" .}}{{end}}
-{{- end}}
+func wasmBufferConsume(buffer *[]byte, size int) {
+	*buffer = (*buffer)[size:]
+	if len(*buffer) == 0 {
+		if ptr, ok := wasmGuestBufferAllocations[buffer]; ok {
+			delete(wasmGuestBufferAllocations, buffer)
+			if ptr != 0 {
+				delete(wasmGuestAllocations, ptr)
+			}
+			*buffer = nil
+		}
+	}
+}
+
+{{template "emit_common" .}}
+
+{{range .Types}}type {{ ToPascalCase .Name}} {{template "emit_type" .Type}}
+{{end}}
+
+{{range .Guest}}{{template "emit_func" .}}
+{{end}}
+
+{{end}}
+
+
+{{define "emit_func"}}
+func {{ToPascalCase .Name -}}({{template "emit_name_params" .Input}})({{template "emit_name_types" .Output}}) {
+	{{- range .Block}}{{template "emit_instr" .}}
+{{end -}}
+}
+{{end}}
