@@ -226,14 +226,13 @@ func convert_ident(lookup fnLookup, node *astTypeIdent) (*Type, error) {
 	}
 
 	// Handle option and result
-	len_generics := len(node.Generics)
-	if len_generics == 1 && node.Name == "Option" {
+	if len(node.Generics) == 1 && node.Name == "Option" {
 		g1, err := convert_type(lookup, nil, node.Generics[0])
 		if err != nil {
 			return nil, fmt.Errorf("error occured while resolving generic No1: %w", err)
 		}
 		return NewOption(g1), nil
-	} else if len_generics == 2 && node.Name == "Result" {
+	} else if len(node.Generics) == 2 && node.Name == "Result" {
 		g1, err := convert_type(lookup, nil, node.Generics[0])
 		if err != nil {
 			return nil, fmt.Errorf("error occured while resolving generic No1: %w", err)
@@ -250,21 +249,22 @@ func convert_ident(lookup fnLookup, node *astTypeIdent) (*Type, error) {
 	if err != nil {
 		return nil, fmt.Errorf("error occured while looking for declaration: %w", err)
 	}
-	if len_generics != len(ident_decl.Raw.Generics) {
+	if len(node.Generics) != len(ident_decl.Raw.Generics) {
 		return nil, fmt.Errorf("incorrect number of generics: expected %d, got %d", len(ident_decl.Raw.Generics), len(node.Generics))
 	}
 
-	has_generics := len_generics != 0
-	has_name := len(node.Name) != 0
-
 	// If it is already resolved, return the resolved type.
-	if ident_decl.Type != nil && !has_generics {
-		return NewIdent(ident_decl.Raw.Name, ident_decl.Type), nil
+	if len(node.Generics) == 0 {
+		if ident_decl.Type != nil && len(ident_decl.Raw.Name) > 0 {
+			return NewIdent(ident_decl.Raw.Name, ident_decl.Type), nil
+		} else if ident_decl.Type != nil {
+			return ident_decl.Type, nil
+		}
 	}
 
 	// Create generic lookup function.
 	generic_lookup := lookup
-	if len_generics > 0 {
+	if len(node.Generics) > 0 {
 		local_generics_map := make(map[string]*astType)
 
 		for i := range node.Generics {
@@ -291,13 +291,13 @@ func convert_ident(lookup fnLookup, node *astTypeIdent) (*Type, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !has_generics { // has no generics then we can memoize
+	if len(node.Generics) == 0 { // has no generics then we can memoize
 		ident_decl.Type = ref
 	}
 
-	if !has_name { // has no name
+	if ident_decl.Raw.Name == "" { // has no name
 		return ref, nil
-	} else if !has_generics { // has no generics, then return ident
+	} else if len(node.Generics) == 0 { // has no generics, then return ident
 		return NewIdent(ident_decl.Raw.Name, ref), nil
 	} else { // has generics, return raw resolved body
 		return ref, nil

@@ -1,6 +1,5 @@
 package parser
 
-type void struct{}
 type astField struct {
 	Name string   `parser:"@Ident"`
 	Type *astType `parser:"@@"`
