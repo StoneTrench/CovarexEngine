@@ -1,0 +1,272 @@
+{
+  "name": "ABI",
+  "scopeName": "source.abi",
+  "fileTypes": [
+    "abi"
+  ],
+  "patterns": [
+    {
+      "include": "#comments"
+    },
+    {
+      "include": "#module"
+    }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.abi",
+          "match": "//.*$"
+        }
+      ]
+    },
+    "module": {
+      "name": "meta.module.abi",
+      "begin": "(\\bmodule\\b)([ \\t]+)([A-Za-z_][A-Za-z0-9_-]*)([ \\t]*)(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.declaration.module.abi"
+        },
+        "3": {
+          "name": "entity.name.namespace.abi"
+        },
+        "5": {
+          "name": "punctuation.section.block.begin.abi"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.abi"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#import"
+        },
+        {
+          "include": "#type-declaration"
+        },
+        {
+          "include": "#struct-body"
+        },
+        {
+          "include": "#function-declaration"
+        }
+      ]
+    },
+    "import": {
+      "name": "meta.import.abi",
+      "match": "(\\bimport\\b)([ \\t]+)([A-Za-z_][A-Za-z0-9_-]*)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.import.abi"
+        },
+        "3": {
+          "name": "entity.name.namespace.abi"
+        }
+      }
+    },
+    "type-declaration": {
+      "name": "meta.type.declaration.abi",
+      "begin": "(\\btype\\b)([ \\t]+)([A-Za-z_][A-Za-z0-9_-]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.declaration.type.abi"
+        },
+        "3": {
+          "name": "entity.name.type.abi"
+        }
+      },
+      "end": "[ \\t]*(?=\\bstruct\\b)",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#type-parameters"
+        }
+      ]
+    },
+    "type-parameters": {
+      "name": "meta.type.parameters.abi",
+      "begin": "<",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.generic.begin.abi"
+        }
+      },
+      "end": ">",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.generic.end.abi"
+        }
+      },
+      "patterns": [
+        {
+          "name": "entity.name.type.parameter.abi",
+          "match": "(?<![A-Za-z0-9_-])[A-Za-z_][A-Za-z0-9_-]*(?![A-Za-z0-9_-])"
+        },
+        {
+          "name": "punctuation.separator.comma.abi",
+          "match": ","
+        }
+      ]
+    },
+    "struct-body": {
+      "name": "meta.struct.body.abi",
+      "begin": "(\\bstruct\\b)([ \\t]*)(\\{)",
+      "beginCaptures": {
+        "1": {
+          "name": "storage.type.struct.abi"
+        },
+        "3": {
+          "name": "punctuation.section.block.begin.abi"
+        }
+      },
+      "end": "\\}",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.abi"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#field"
+        }
+      ]
+    },
+    "field": {
+      "name": "meta.field.declaration.abi",
+      "begin": "^[ \\t]*([A-Za-z_][A-Za-z0-9_-]*)([ \\t]+)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.member.abi"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#type"
+        }
+      ]
+    },
+    "function-declaration": {
+      "name": "meta.function.signature.abi",
+      "begin": "(\\bfn\\b)([ \\t]+)([A-Za-z_][A-Za-z0-9_-]*)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.declaration.function.abi"
+        },
+        "3": {
+          "name": "entity.name.function.abi"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#parameter-list"
+        }
+      ]
+    },
+    "parameter-list": {
+      "name": "meta.parameters.abi",
+      "begin": "\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.begin.abi"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.parameters.end.abi"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#parameter"
+        },
+        {
+          "name": "punctuation.separator.comma.abi",
+          "match": ","
+        }
+      ]
+    },
+    "parameter": {
+      "name": "meta.parameter.declaration.abi",
+      "begin": "([A-Za-z_][A-Za-z0-9_-]*)([ \\t]+)",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.parameter.abi"
+        }
+      },
+      "end": "(?=,|\\))",
+      "patterns": [
+        {
+          "include": "#type"
+        }
+      ]
+    },
+    "type": {
+      "patterns": [
+        {
+          "name": "punctuation.definition.array.abi",
+          "match": "\\[\\]"
+        },
+        {
+          "name": "storage.type.primitive.abi",
+          "match": "(?<![A-Za-z0-9_-])(void|buffer|u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|bool|string|usize)(?![A-Za-z0-9_-])"
+        },
+        {
+          "name": "support.type.abi",
+          "match": "(?<![A-Za-z0-9_-])(Result|Option)(?![A-Za-z0-9_-])"
+        },
+        {
+          "name": "entity.name.type.abi",
+          "match": "(?<![A-Za-z0-9_-])[A-Za-z_][A-Za-z0-9_-]*(?![A-Za-z0-9_-])"
+        },
+        {
+          "include": "#type-arguments"
+        }
+      ]
+    },
+    "type-arguments": {
+      "name": "meta.type.arguments.abi",
+      "begin": "<",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.generic.begin.abi"
+        }
+      },
+      "end": ">",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.generic.end.abi"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#type"
+        },
+        {
+          "name": "punctuation.separator.comma.abi",
+          "match": ","
+        }
+      ]
+    }
+  }
+}
