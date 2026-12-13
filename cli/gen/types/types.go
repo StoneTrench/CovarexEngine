@@ -1,41 +1,46 @@
+// Package types holds the type representation for the api generator.
 package types
 
 type TypeKind string
 
 const (
-	KindVoid   TypeKind = "void"
-	KindBuffer TypeKind = "buffer"
+	TypeKindVoid   TypeKind = "void"   // Technically can be converted, but does nothing
+	TypeKindBuffer TypeKind = "buffer" // Cant be converted
+)
 
-	KindU8  TypeKind = "u8"
-	KindU16 TypeKind = "u16"
-	KindU32 TypeKind = "u32"
-	KindU64 TypeKind = "u64"
+const (
+	TypeKindU8  TypeKind = "u8"  // Direct to buffer
+	TypeKindU16 TypeKind = "u16" // Direct to buffer
+	TypeKindU32 TypeKind = "u32" // Direct to buffer
+	TypeKindU64 TypeKind = "u64" // Direct to buffer
 
-	KindI8  TypeKind = "i8"
-	KindI16 TypeKind = "i16"
-	KindI32 TypeKind = "i32"
-	KindI64 TypeKind = "i64"
+	TypeKindI8  TypeKind = "i8"  // Direct to buffer
+	TypeKindI16 TypeKind = "i16" // Direct to buffer
+	TypeKindI32 TypeKind = "i32" // Direct to buffer
+	TypeKindI64 TypeKind = "i64" // Direct to buffer
 
-	KindF32 TypeKind = "f32"
-	KindF64 TypeKind = "f64"
+	TypeKindF32 TypeKind = "f32" // Direct to buffer
+	TypeKindF64 TypeKind = "f64" // Direct to buffer
 
-	KindBool   TypeKind = "bool"
-	KindString TypeKind = "string"
-	KindUsize  TypeKind = "usize"
+	TypeKindBool   TypeKind = "bool"   // Direct to buffer
+	TypeKindString TypeKind = "string" // Direct to buffer
+	TypeKindUsize  TypeKind = "usize"  // Direct to buffer
+)
 
-	KindIdent     TypeKind = "ident"
-	KindAnonymous TypeKind = "ident_unknown"
+const (
+	TypeKindIdent     TypeKind = "ident"         // Depends on the body
+	TypeKindAnonymous TypeKind = "ident_unknown" // Cant be converted
 
-	KindResult TypeKind = "result"
-	KindOption TypeKind = "option"
+	TypeKindResult TypeKind = "result" // Flag and the raw byte union of the two values
+	TypeKindOption TypeKind = "option" // Flag and the space that the value requires
 
-	KindStruct TypeKind = "struct"
-	KindEnum   TypeKind = "enum"
+	TypeKindStruct TypeKind = "struct" // Individual fields
+	TypeKindEnum   TypeKind = "enum"   // The raw tag of the enum
 
-	KindArray TypeKind = "array"
-	KindSlice TypeKind = "slice"
+	TypeKindArray TypeKind = "array" // Fixed number of iterations
+	TypeKindSlice TypeKind = "slice" // Dynamic number of iterations
 
-	KindFunc TypeKind = "func"
+	TypeKindFunc TypeKind = "func" // Cant be converted
 )
 
 type Type struct {

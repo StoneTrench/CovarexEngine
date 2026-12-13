@@ -1,30 +1,35 @@
 package types
 
 var (
-	Void   = &Type{Kind: KindVoid}
-	Buffer = &Type{Kind: KindBuffer}
+	Void   = &Type{Kind: TypeKindVoid}
+	Buffer = &Type{Kind: TypeKindBuffer}
 
-	U8  = &Type{Kind: KindU8}
-	U16 = &Type{Kind: KindU16}
-	U32 = &Type{Kind: KindU32}
-	U64 = &Type{Kind: KindU64}
+	U8  = &Type{Kind: TypeKindU8}
+	U16 = &Type{Kind: TypeKindU16}
+	U32 = &Type{Kind: TypeKindU32}
+	U64 = &Type{Kind: TypeKindU64}
 
-	I8  = &Type{Kind: KindI8}
-	I16 = &Type{Kind: KindI16}
-	I32 = &Type{Kind: KindI32}
-	I64 = &Type{Kind: KindI64}
+	I8  = &Type{Kind: TypeKindI8}
+	I16 = &Type{Kind: TypeKindI16}
+	I32 = &Type{Kind: TypeKindI32}
+	I64 = &Type{Kind: TypeKindI64}
 
-	F32 = &Type{Kind: KindF32}
-	F64 = &Type{Kind: KindF64}
+	F32 = &Type{Kind: TypeKindF32}
+	F64 = &Type{Kind: TypeKindF64}
 
-	Bool   = &Type{Kind: KindBool}
-	String = &Type{Kind: KindString}
-	Usize  = &Type{Kind: KindUsize}
+	Bool   = &Type{Kind: TypeKindBool}
+	String = &Type{Kind: TypeKindString}
+	Usize  = &Type{Kind: TypeKindUsize}
+
+	HostBinding = NewStruct([]TypeField{
+		{Name: "Name", Type: String},
+		{Name: "Fn", Type: NewAnonymous("any")},
+	})
 )
 
 func NewIdent(name string, tag *Type) *Type {
 	return &Type{
-		Kind:  KindIdent,
+		Kind:  TypeKindIdent,
 		Name:  name,
 		Type0: tag,
 	}
@@ -32,14 +37,14 @@ func NewIdent(name string, tag *Type) *Type {
 
 func NewAnonymous(name string) *Type {
 	return &Type{
-		Kind: KindAnonymous,
+		Kind: TypeKindAnonymous,
 		Name: name,
 	}
 }
 
 func NewResult(success *Type, failure *Type) *Type {
 	return &Type{
-		Kind:  KindResult,
+		Kind:  TypeKindResult,
 		Type0: success,
 		Type1: failure,
 	}
@@ -47,21 +52,21 @@ func NewResult(success *Type, failure *Type) *Type {
 
 func NewOption(tag *Type) *Type {
 	return &Type{
-		Kind:  KindResult,
+		Kind:  TypeKindOption,
 		Type0: tag,
 	}
 }
 
 func NewStruct(fields []TypeField) *Type {
 	return &Type{
-		Kind:   KindStruct,
+		Kind:   TypeKindStruct,
 		Fields: fields,
 	}
 }
 
 func NewEnum(name string, tag *Type, variants []string) *Type {
 	return &Type{
-		Kind:     KindEnum,
+		Kind:     TypeKindEnum,
 		Name:     name,
 		Type0:    tag,
 		Variants: variants,
@@ -70,7 +75,7 @@ func NewEnum(name string, tag *Type, variants []string) *Type {
 
 func NewArray(tag *Type, count int) *Type {
 	return &Type{
-		Kind:  KindArray,
+		Kind:  TypeKindArray,
 		Type0: tag,
 		Count: count,
 	}
@@ -78,14 +83,14 @@ func NewArray(tag *Type, count int) *Type {
 
 func NewSlice(tag *Type) *Type {
 	return &Type{
-		Kind:  KindSlice,
+		Kind:  TypeKindSlice,
 		Type0: tag,
 	}
 }
 
 func NewFunc(inputs, outputs []TypeField) *Type {
 	return &Type{
-		Kind:    KindFunc,
+		Kind:    TypeKindFunc,
 		Inputs:  inputs,
 		Outputs: outputs,
 	}
