@@ -20,8 +20,8 @@ type HostModuleBuilder struct {
 }
 
 type HostBinding = struct {
-	Name   string
-	Method any
+	Name string
+	Fn   any
 }
 
 func (g *HostModuleBuilder) Init(ctx context.Context, rt wazero.Runtime, name string) *HostModuleBuilder {
@@ -30,7 +30,7 @@ func (g *HostModuleBuilder) Init(ctx context.Context, rt wazero.Runtime, name st
 	return g
 }
 func (g *HostModuleBuilder) Add(b HostBinding) *HostModuleBuilder {
-	g.module.NewFunctionBuilder().WithFunc(b.Method).Export(b.Name)
+	g.module.NewFunctionBuilder().WithFunc(b.Fn).Export(b.Name)
 	return g
 }
 func (g *HostModuleBuilder) Instantiate(ctx context.Context) error {
