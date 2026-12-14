@@ -25,7 +25,7 @@ func IsNameInvalid(name string) bool {
 	return regex_invalid.MatchString(name) || len(name) == 0
 }
 
-// IsNameInvalid is used to check the incoming names for validity.
+// IsNameInvalidError is used to check the incoming names for validity.
 //
 // A name can only contain [a-zA-Z0-9._] and cant have a length of 0.
 func IsNameInvalidError(name string) error {
