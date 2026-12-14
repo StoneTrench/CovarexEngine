@@ -1,81 +1,68 @@
+// Package translate has methods for a global translation map, to support multiple localizations in a project.
 package translate
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 )
 
-type LanguageSeverity uint8
-const (
-	LanguageSeverity_Warning LanguageSeverity = iota
-	LanguageSeverity_Error
+var (
+	ErrFallbackTranslation = errors.New("fallback translation used")
+	ErrMissingTranslation  = errors.New("missing translation")
+	ErrConflictingId       = errors.New("id conflict, old id overwritten")
 )
-
-func NewLanguageIssue(op string, msg string, severity LanguageSeverity) *LanguageIssue {
-	return &LanguageIssue{
-		Op:       op,
-		Message:  msg,
-		Severity: severity,
-	}
-}
-
-type LanguageIssue struct {
-	Op       string
-	Message  string
-	Severity LanguageSeverity
-}
-
-func (t *LanguageIssue) Error() string {
-	return fmt.Sprintf("%s: %s", t.Op, t.Message)
-}
 
 var language_fallback_map map[string]string = make(map[string]string)
 var language_map map[string]string = make(map[string]string)
 
 // Translate tries to translate using the main map, and uses the fallback if it is missing, otherwise returns an error issue.
-func Translate(key string, args ...any) (text string, issue *LanguageIssue) {
+func Translate(key string, args ...any) (text string, err error) {
 	if format, exists := language_map[key]; exists {
 		return fmt.Sprintf(format, args...), nil
 	}
 	if format, exists := language_fallback_map[key]; exists {
-		return fmt.Sprintf(format, args...), NewLanguageIssue("translate", fmt.Sprintf("using fallback translation for key %s", key), LanguageSeverity_Warning)
+		return fmt.Sprintf(format, args...), fmt.Errorf("%w: key %s", ErrFallbackTranslation, key)
 	}
-	return key, NewLanguageIssue("translate", fmt.Sprintf("missing translation for key %s", key), LanguageSeverity_Error)
+	return key, fmt.Errorf("%w: key %s", ErrMissingTranslation, key)
 }
 
-// TranslateLog translates the key, and instead of returning any issues, just directly emits them using slog.
-func TranslateLog(key string, args ...any) string {
+// TranslateSlog translates the key, and instead of returning any issues, just directly emits them using slog.
+func TranslateSlog(key string, args ...any) string {
 	value, err := Translate(key, args...)
-	switch err.Severity {
-	case LanguageSeverity_Warning:
-		slog.Warn(err.Error())
-	case LanguageSeverity_Error:
-		slog.Error(err.Error())
+
+	if err != nil {
+		if errors.Is(err, ErrConflictingId) {
+			slog.Warn(err.Error())
+		} else if errors.Is(err, ErrFallbackTranslation) {
+			slog.Warn(err.Error())
+		} else if errors.Is(err, ErrMissingTranslation) {
+			slog.Error(err.Error())
+		}
 	}
+
 	return value
 }
 
-func append_lang(json_data []byte, m map[string]string) error {
-	lang := make(map[string]string)
-	err := json.Unmarshal(json_data, &lang)
-	if err != nil {
-		return fmt.Errorf("failed to parse json language file: %w", err)
-	}
-	for k, v := range lang {
-		if other_v, exists := m[k]; exists {
-			slog.Warn(fmt.Sprintf("overlapping language keys (%s) \"%s\" and \"%s\"", k, v, other_v))
+func append_lang(src map[string]string, dst map[string]string) error {
+	err_list := []error{}
+	for k, new_value := range src {
+		if original, exists := dst[k]; exists {
+			err_list = append(err_list, fmt.Errorf("%w: %q was replaced by %q", ErrConflictingId, original, new_value))
 		}
-		m[k] = v
+		dst[k] = new_value
 	}
 
-	return nil
+	return errors.Join(err_list...)
 }
-func Append(json_data []byte) error {
-	return append_lang(json_data, language_map)
+
+// Append adds the map (id -> translation) to the language_map.
+// If mapping contains a new translation for an id, the old one is overwritten.
+func Append(mapping map[string]string) error {
+	return append_lang(mapping, language_map)
 }
-func AppendFallback(json_data []byte) error {
-	return append_lang(json_data, language_fallback_map)
+func AppendFallback(mapping map[string]string) error {
+	return append_lang(mapping, language_fallback_map)
 }
 
 // ClearAll clears the fallback map and the main map, after which everything has to be re-appended.
