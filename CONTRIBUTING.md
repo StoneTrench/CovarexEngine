@@ -21,36 +21,59 @@ A detailed description is not required for a simple PR containing only minor cha
 
 Ignoring the mess that the old commit history is, please stick to the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/#specification) specification from this point forward.
 
-Here's a very rough syntax description of it in EBNF:
+The type of the commit is about the intention of the changes made.
+
+Use the imperative mood in commit descriptions (add, remove, implement).
 
 ```ebnf
 COMMIT_MESSAGE = TYPE, [ '(', SCOPE, ')' ], [ '!' ], ':', MESSAGE;
 ```
 
-Types can be:
-- `build`: Things relating to the build system.
-- `chore`: Maintenance tasks.
-- `docs`: Updates to documentation.
-- `feat`: New feature.
-- `fix`: Bug fixes.
-- `perf`: Performance related change.
-- `refactor`: Change that improves code quality.
-- `revert`: Reverts a previous commit.
-- `style`: Formatting, whitespaces.
-- `test`: Adding or fixing tests.
-
 The `!` marker means that this is a breaking change.
 
-Examples:
 
-```r
-refactor(systems/modding)!: remove schema version
-feat(systems/workers): implement worker pool
-docs(platform/vfs): add documentation to functions
-revert: refactor(systems/modding): remove schema version
+### Types
+
+| Type      | Description                                         |
+|-----------|-----------------------------------------------------|
+| `add`     | Add something new.                                  |
+| `change`  | Modify something existing.                          |
+| `remove`  | Remove something existing.                          |
+| `fix`     | Fix something broken.                               |
+| `improve` | Make something better without changing its purpose. |
+| `docs`    | Any documentation changes.                          |
+| `test`    | Any test-related changes.                           |
+| `style`   | Formatting-only changes.                            |
+| `revert`  | Undo a previous commit.                             |
+
+```rs
+add(engine): implement user authentication
+add(engine): create reusable button component
+
+change(engine): redesign dropdown behavior
+change(engine): update form submission flow
+
+remove(engine): unused validation logic
+remove(engine): deprecated components
+
+fix(engine): prevent duplicate form submissions
+fix(engine): resolve incorrect date formatting
+
+improve(engine): simplify component logic
+improve(engine): optimize form validation
+
+docs(engine): update installation instructions
+docs(engine): add component usage examples
+
+test(engine): add dropdown interaction tests
+test(engine): fix user authentication tests
+
+style(engine): format component files
+style(engine): fix inconsistent indentation
+
+revert(engine): add user authentication
+revert(engine): redesign dropdown behavior
 ```
-
-Use the imperative mood in commit descriptions (add, remove, implement).
 
 ## Versioning
 
