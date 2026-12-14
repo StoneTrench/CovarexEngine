@@ -24,6 +24,12 @@ func (h *HeaderCollection) Add(gst *GuestModuleHeader) {
 	h.Headers = append(h.Headers, gst)
 	h.IdMap[gst.ModuleId] = id
 }
+func (h *HeaderCollection) FindIndex(module_id string) (int, error) {
+	if index, exists := h.IdMap[module_id]; exists {
+		return index, nil
+	}
+	return -1, fmt.Errorf("failed to find header with module id %q", module_id)
+}
 
 type json_schema struct {
 	SchemaVersion int `json:"schemaVersion"`
