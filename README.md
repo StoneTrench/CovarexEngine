@@ -37,15 +37,13 @@ System:
 
 ## Usage
 
-### Build
-
-To build, run:
+To build a project with it, run:
 
 ```sh
 go run github.com/StoneTrench/CovarexEngine/cli/build
 ```
 
-Release:
+For a release build, use flags:
 
 ```sh
 go run github.com/StoneTrench/CovarexEngine/cli/build --os linux --arch amd64 --release
