@@ -37,7 +37,7 @@ func NewWorld() *World {
 	return &World{}
 }
 
-func validate(w *World, e Entity, component csize_t) error {
+func impl_Validate(w *World, e Entity, component csize_t) error {
 	if csize_t(len(w.stores)) <= component {
 		return ErrInvalidComponent
 	}
@@ -91,7 +91,7 @@ func SetComponent[T any](w *World, e Entity, component csize_t, value T) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if err := validate(w, e, component); err != nil {
+	if err := impl_Validate(w, e, component); err != nil {
 		return err
 	}
 
@@ -101,7 +101,7 @@ func RemoveComponent(w *World, e Entity, component csize_t) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if err := validate(w, e, component); err != nil {
+	if err := impl_Validate(w, e, component); err != nil {
 		return err
 	}
 
@@ -112,7 +112,7 @@ func GetComponent[T any](w *World, e Entity, component csize_t) (T, error) {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
-	if err := validate(w, e, component); err != nil {
+	if err := impl_Validate(w, e, component); err != nil {
 		return NA, err
 	}
 
@@ -122,7 +122,7 @@ func HasComponent(w *World, e Entity, component csize_t) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
-	if err := validate(w, e, component); err != nil {
+	if err := impl_Validate(w, e, component); err != nil {
 		return false
 	}
 	return impl_HasComponent(w, e, component)
