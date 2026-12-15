@@ -7,14 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/StoneTrench/CovarexEngine/engine/core/log"
-	"github.com/StoneTrench/CovarexEngine/engine/platform"
 	"github.com/StoneTrench/CovarexEngine/engine/systems/network"
 )
 
 func Test(t *testing.T) {
-	log.Init(new(platform.VFS).Init(nil, true), "", true)
-
 	slog.Info("Server started")
 	server, err := network.StartServer(context.Background(), 25565)
 	if err != nil {

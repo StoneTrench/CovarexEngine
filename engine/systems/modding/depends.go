@@ -83,7 +83,7 @@ func validate_map(coll HeaderCollection, issues *[]DependencyIssue, cnst map[str
 	}
 }
 func single_mod_check_issues(coll HeaderCollection, issues *[]DependencyIssue, h *GuestModuleHeader) {
-	game_version := platform.GetVersion()
+	game_version := platform.GetTag()
 
 	// check game version
 	if ok, errs := h.Compat.GameVersion.Validate(game_version); !ok {

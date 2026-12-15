@@ -3,8 +3,9 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"io/fs"
 
-	"github.com/StoneTrench/CovarexEngine/engine/platform"
+	"github.com/StoneTrench/CovarexEngine/engine/platform/wfs"
 )
 
 type Config struct {
@@ -22,7 +23,7 @@ func (c *Config) Init(path string) *Config {
 	return c
 }
 
-func (c *Config) Open(fs platform.VFS) error {
+func (c *Config) Open(fs fs.FS) error {
 	file, err := fs.Open(c.FilePath)
 	if err != nil {
 		return err
@@ -49,15 +50,15 @@ func (c *Config) Open(fs platform.VFS) error {
 
 	return nil
 }
-func (c *Config) FlushConfig(fs platform.VFS) error {
-	if !fs.HasWriteAccess() {
-		return nil
+func (c *Config) FlushConfig(fsys fs.FS) error {
+	if fsys, ok := fsys.(wfs.WriteFileFS); ok {
+		data, err := json.MarshalIndent(*c, "", "  ")
+		if err != nil {
+			return err
+		}
+		return fsys.WriteFile(c.FilePath, data)
 	}
-	data, err := json.MarshalIndent(*c, "", "  ")
-	if err != nil {
-		return err
-	}
-	return fs.WriteFile(c.FilePath, data, platform.OpenFile_DEF_PERM)
+	return nil
 }
 
 func (c *Config) GetString(key string) (string, bool) {
