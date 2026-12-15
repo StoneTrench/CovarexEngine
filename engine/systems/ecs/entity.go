@@ -97,13 +97,13 @@ func (s *EntityWorld) IsFresh(e EntityRef) bool {
 }
 
 // CreateComponentSet creates a component set, and automatically sizes it to fit every currently existing entity.
-func (s *EntityWorld) CreateComponentSet(name string, size csize_t) {
+func (s *EntityWorld) CreateComponentSet(name string, size csize_t) *ComponentSet {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	set := &ComponentSet{
 		mu:                sync.RWMutex{},
-		CSize:             size,
+		Stride:            size,
 		EntityToComponent: []id_t{},
 		ComponentToEntity: []id_t{},
 		Components:        []byte{},
@@ -117,4 +117,5 @@ func (s *EntityWorld) CreateComponentSet(name string, size csize_t) {
 	id := len(s.ComponentSets)
 	s.ComponentSets = append(s.ComponentSets, set)
 	s.ComponentSetNames[name] = id
+	return set
 }

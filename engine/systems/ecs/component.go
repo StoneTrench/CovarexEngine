@@ -1,25 +1,32 @@
 package ecs
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 )
 
 type csize_t uint64
 
+var (
+	ErrInvalidSize      = errors.New("invalid component size")
+	ErrInvalidEntityId  = errors.New("invalid entity id")
+	ErrCapacityExceeded = errors.New("component set capacity exceeded")
+	ErrInvalidState     = errors.New("invalid state")
+)
+
 const (
-	__ERR_INVALID_SIZE  = "invalid component size: expected %d got %d bytes"
-	__ERR_INVALID_EID   = "invalid entity id (probably forgot to resize): index outside the bounds of the array (%d)[%d]"
-	__ERR_CAPACITY      = "component set capacity exceeded"
-	__ERR_INVALID_STATE = "invalid state: there are no components, and yet this entity %d claims to have a component from this set with component id %d"
+	__ERR_INVALID_SIZE  = "%w: expected %d got %d bytes"
+	__ERR_INVALID_EID   = "%w (probably forgot to resize): index outside the bounds of the array (%d)[%d]"
+	__ERR_INVALID_STATE = "%w: there are no components, and yet this entity %d claims to have a component from this set with component id %d"
 )
 
 // ComponentSet is a byte array, that stores the components as raw bytes, to allow for new component types at runtime.
 type ComponentSet struct {
 	mu sync.RWMutex
 
-	// CSize is the size of a single component
-	CSize csize_t
+	// Stride is the size of a single component
+	Stride csize_t
 
 	// 0 is a sentinel value, meaning there is no component attached
 	EntityToComponent []id_t
@@ -42,7 +49,7 @@ func (s *ComponentSet) TryResize(e EntityRef) {
 
 func (s *ComponentSet) impl_GetComponentUnsafe(e EntityRef) ([]byte, error) {
 	if int(e.id) >= len(s.EntityToComponent) {
-		return nil, fmt.Errorf(__ERR_INVALID_EID, len(s.EntityToComponent), e.id)
+		return nil, fmt.Errorf(__ERR_INVALID_EID, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
 	}
 	cid := csize_t(s.EntityToComponent[e.id])
 	if cid == 0 {
@@ -50,8 +57,8 @@ func (s *ComponentSet) impl_GetComponentUnsafe(e EntityRef) ([]byte, error) {
 	}
 
 	index := cid - 1
-	cptr := index * s.CSize
-	return s.Components[cptr:(cptr + s.CSize)], nil
+	cptr := index * s.Stride
+	return s.Components[cptr:(cptr + s.Stride)], nil
 }
 
 // SetComponent adds a new component to an entity, or overwrites an existing one on the entity.
@@ -59,18 +66,18 @@ func (s *ComponentSet) SetComponent(e EntityRef, src []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if len(src) != int(s.CSize) {
-		return fmt.Errorf(__ERR_INVALID_SIZE, s.CSize, len(src))
+	if len(src) != int(s.Stride) {
+		return fmt.Errorf(__ERR_INVALID_SIZE, ErrInvalidSize, s.Stride, len(src))
 	}
 	if int(e.id) >= len(s.EntityToComponent) {
-		return fmt.Errorf(__ERR_INVALID_EID, len(s.EntityToComponent), e.id)
+		return fmt.Errorf(__ERR_INVALID_EID, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
 	}
 
 	component_id := s.EntityToComponent[e.id]
 	if component_id == 0 {
-		count := len(s.Components) / int(s.CSize)
+		count := len(s.Components) / int(s.Stride)
 		if count >= int(^id_t(0)) {
-			return fmt.Errorf(__ERR_CAPACITY)
+			return ErrCapacityExceeded
 		}
 
 		s.Components = append(s.Components, src...)
@@ -83,18 +90,19 @@ func (s *ComponentSet) SetComponent(e EntityRef, src []byte) error {
 		// just replaces it with the new value
 
 		index := uint32(component_id - 1)
-		component_ptr := index * uint32(s.CSize)
-		copy(s.Components[component_ptr:(component_ptr+uint32(s.CSize))], src)
+		component_ptr := index * uint32(s.Stride)
+		copy(s.Components[component_ptr:(component_ptr+uint32(s.Stride))], src)
 	}
 	return nil
 }
+
 // CopyComponent copies the raw bytes of a component to the destination buffer.
 func (s *ComponentSet) CopyComponent(e EntityRef, dst []byte) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if len(dst) != int(s.CSize) {
-		return false, fmt.Errorf(__ERR_INVALID_SIZE, s.CSize, len(dst))
+	if len(dst) != int(s.Stride) {
+		return false, fmt.Errorf(__ERR_INVALID_SIZE, ErrInvalidSize, s.Stride, len(dst))
 	}
 
 	component, err := s.impl_GetComponentUnsafe(e)
@@ -104,6 +112,7 @@ func (s *ComponentSet) CopyComponent(e EntityRef, dst []byte) (bool, error) {
 	copy(dst, component)
 	return true, nil
 }
+
 // CopyComponentInternal copies the raw bytes of a component from one entity to the other inside the ComponentSet.
 func (s *ComponentSet) CopyComponentInternal(dst EntityRef, src EntityRef) (bool, error) {
 	s.mu.Lock()
@@ -121,6 +130,7 @@ func (s *ComponentSet) CopyComponentInternal(dst EntityRef, src EntityRef) (bool
 	copy(c_dst, c_src)
 	return true, nil
 }
+
 // RemoveComponent removes a component from the entity.
 func (s *ComponentSet) RemoveComponent(e EntityRef) {
 	s.mu.Lock()
@@ -129,28 +139,28 @@ func (s *ComponentSet) RemoveComponent(e EntityRef) {
 		return // invalid id
 	}
 
-	cid_remove := csize_t(s.EntityToComponent[e.id]) // get the component id
-	cid_last := csize_t(len(s.Components)) / s.CSize // get the last component's id
+	cid_remove := csize_t(s.EntityToComponent[e.id])  // get the component id
+	cid_last := csize_t(len(s.Components)) / s.Stride // get the last component's id
 
 	if cid_remove == 0 {
 		return // entity doesnt have a component
 	}
 	if cid_last == 0 {
-		panic(fmt.Errorf(__ERR_INVALID_STATE, e.id, cid_remove))
+		panic(fmt.Errorf(__ERR_INVALID_STATE, ErrInvalidState, e.id, cid_remove))
 		// return // there are no components, therefore entity shouldn't have had a component to begin with, which technically makes this an invalid state
 	}
 
 	c_index_remove := cid_remove - 1
 	c_index_last := cid_last - 1
 
-	cptr_remove := c_index_remove * s.CSize
-	cptr_last := c_index_last * s.CSize
+	cptr_remove := c_index_remove * s.Stride
+	cptr_last := c_index_last * s.Stride
 
 	s.EntityToComponent[e.id] = 0 // set the component id to the sentinel value
 
 	// move the last component to the target component
 	if cid_last != cid_remove {
-		copy(s.Components[cptr_remove:(cptr_remove+s.CSize)], s.Components[cptr_last:(cptr_last+s.CSize)])
+		copy(s.Components[cptr_remove:(cptr_remove+s.Stride)], s.Components[cptr_last:(cptr_last+s.Stride)])
 		c := s.ComponentToEntity[c_index_last]
 		s.EntityToComponent[c] = id_t(cid_remove)
 		s.ComponentToEntity[c_index_remove] = c
