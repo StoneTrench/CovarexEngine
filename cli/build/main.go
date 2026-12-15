@@ -17,6 +17,9 @@ import (
 func Echo(f string, args ...any) {
 	fmt.Printf("[Build] %s\n", fmt.Sprintf(f, args...))
 }
+func EchoErr(f string, args ...any) {
+	fmt.Printf("[Build] (Error) %s\n", fmt.Sprintf(f, args...))
+}
 
 type Config struct {
 	DistDir     string
@@ -32,13 +35,13 @@ func main() {
 
 	Echo("Collecting info")
 
-	platform, err := resolveEngineMeta()
+	engine_meta, err := resolveEngineMeta()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		EchoErr("failed to resolve meta: %v", err)
 		os.Exit(1)
 	}
 	tag, commit := gitDescribe()
-	built := time.Now().UTC().Format("2006-01-02 15:04:05")
+	built := time.Now().UTC().Format(time.DateTime)
 
 	if err := os.MkdirAll(c.OutputDir, 0o755); err != nil {
 		os.Exit(1)
@@ -61,32 +64,31 @@ func main() {
 		env = append(env, "CGO_ENABLED=0")
 	}
 
-	Echo("Version: v%s %s (%s) %s/%s", tag, commit, built, c.TargetOS, c.TargetARCH)
+	Echo("%s v%s %s (%s) %s/%s", c.ProjectName, tag, commit, built, c.TargetOS, c.TargetARCH)
 
 	pairs := [][2]string{
-		{"BUILD_NAME", c.ProjectName},
-		{"BUILD_TAG", tag},
-		{"BUILD_BUILT", built},
-		{"BUILD_COMMIT", commit},
-		{"BUILD_RELEASE", strconv.FormatBool(c.Release)},
-		{"BUILD_TARGET_OS", c.TargetOS},
-		{"BUILD_TARGET_ARCH", c.TargetARCH},
+		{"build_name", c.ProjectName},
+		{"build_mode", strconv.FormatBool(c.Release)},
+		{"build_built", built},
+
+		{"build_tag", tag},
+		{"build_commit", commit},
 	}
 	var b strings.Builder
 	for _, p := range pairs {
-		fmt.Fprintf(&b, " -X %q", platform+"."+p[0]+"="+p[1])
+		fmt.Fprintf(&b, " -X %q", engine_meta+"."+p[0]+"="+p[1])
 	}
 	ldflags := strings.TrimSpace(b.String())
 
-	Echo("Building: %s", output)
-
+	Echo("Building")
 	cmd := exec.Command("go", "build", "-trimpath", "-ldflags", ldflags, "-o", output, ".")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "build failed: %v\n", err)
+		EchoErr("Build failed: %v", err)
 		os.Exit(1)
 	}
+	Echo("Output: %s", output)
 
 	// 3. Package
 	if !c.Release {
@@ -96,7 +98,7 @@ func main() {
 	archive := filepath.Join(c.DistDir, fmt.Sprintf("%s_%s-%s-%s.tar.gz",
 		strings.ReplaceAll(c.ProjectName, " ", "_"), tag, c.TargetOS, c.TargetARCH))
 	if err := tarball(c.OutputDir, archive); err != nil {
-		fmt.Fprintln(os.Stderr, "package failed:", err)
+		EchoErr("Compression failed: %v", err)
 		os.Exit(1)
 	}
 }
@@ -111,13 +113,6 @@ func parseFlags() *Config {
 		release       = flag.Bool("release", false, "if omitted build is in debug mode")
 	)
 	flag.Parse()
-
-	switch *targetos {
-	case "windows", "linux", "darwin", "js", "wasip1":
-	default:
-		fmt.Fprintf(os.Stderr, "error: unsupported os %q\n", *targetos)
-		os.Exit(2)
-	}
 
 	c := &Config{
 		DistDir:     *distributable,
@@ -141,7 +136,7 @@ func resolveEngineMeta() (string, error) {
 }
 func gitDescribe() (tag, commit string) {
 	if _, err := exec.Command("git", "rev-parse", "--verify", "HEAD").Output(); err != nil {
-		fmt.Fprintln(os.Stderr, "error:", err)
+		EchoErr("Git error: %v", err)
 		return "0.0.0-untracked", "no-commit"
 	}
 	out, err := exec.Command("git", "describe", "--tags", "--abbrev=0").Output()
