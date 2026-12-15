@@ -4,23 +4,24 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path"
 	"time"
 
-	"github.com/StoneTrench/CovarexEngine/engine/platform"
+	"github.com/StoneTrench/CovarexEngine/engine/platform/wfs"
 )
 
 // Helper function for log file management.
-func compressAndRemove(fs *platform.VFS, srcPath, dstPath string) error {
-	srcFile, err := fs.Open(srcPath)
+func compressAndRemove(fsys fs.FS, srcPath, dstPath string) error {
+	srcFile, err := fsys.Open(srcPath)
 	if err != nil {
 		return fmt.Errorf("failed to open old file: %w", err)
 	}
 	defer srcFile.Close()
 
-	dstFile, err := fs.Create(dstPath)
+	dstFile, err := wfs.Create(fsys, dstPath)
 	if err != nil {
 		return fmt.Errorf("failed to create new file: %w", err)
 	}
@@ -33,60 +34,76 @@ func compressAndRemove(fs *platform.VFS, srcPath, dstPath string) error {
 	defer gw.Close()
 	srcFile.Close()
 
-	if err := fs.Remove(srcPath); err != nil {
+	if err := wfs.Remove(fsys, srcPath); err != nil {
 		return fmt.Errorf("failed to remove old file: %w", err)
 	}
 
 	return nil
 }
 
-// Init initializes the main logger.
-// Should be called once at startup.
-func Init(fs *platform.VFS, logDir string, noFile bool) (err error) {
-	if !fs.HasWriteAccess() {
-		noFile = true
+// ArchivePrevious compresses the old log file (name), deletes it, and creates an archived log file.
+func ArchivePrevious(fsys fs.FS, logDir, name string) error {
+	latestPath := path.Join(logDir, name)
+
+	err := wfs.MkdirAll(fsys, logDir)
+	if err != nil {
+		return err
 	}
 
-	// By the way, these comments are human made and are here cause when I was half asleep debugging the code, I kept thinking parts of this were mistakes lol
-	var latestPath string
-	if !noFile {
-		latestPath = path.Join(logDir, "latest.log")
+	// Check if latest exists, if yes move it
+	if _, err := fs.Stat(fsys, latestPath); err == nil {
+		archiveName := path.Join(logDir, fmt.Sprintf("log-%s.log.gz", time.Now().Format("2006-01-02_15-04-05")))
+
+		if err := compressAndRemove(fsys, latestPath, archiveName); err != nil {
+			return fmt.Errorf("failed to archive old log: %w", err)
+		}
 	}
 
-	var file io.Writer
-	var old_log_error error
-	if !noFile {
-		// Ignore the mkdir error intentionally
-		fs.MkdirAll(logDir, platform.MkdirAll_DEF_PERM)
+	return nil
+}
 
-		// Check if latest exists, if yes move it
-		if _, err := fs.Stat(latestPath); err == nil {
-			archiveName := path.Join(logDir, fmt.Sprintf("log-%s.log.gz", time.Now().Format("2006-01-02-150405")))
+// CreateWriter creates a new file with name, inside of logDir, and wraps it in a MultiWriter along with Stdout.
+func CreateWriter(fsys fs.FS, logDir, name string) (file io.WriteCloser, err error) {
+	latestPath := path.Join(logDir, name)
 
-			if err := compressAndRemove(fs, latestPath, archiveName); err != nil {
-				old_log_error = fmt.Errorf("failed to archive old log: %w", err)
-			}
-		}
+	err = wfs.MkdirAll(fsys, logDir)
+	if err != nil {
+		return nil, err
+	}
 
-		// No defer file.Close() because this stays open for the entire time the process is running
-		file, err = fs.Create(latestPath)
-		if err != nil {
-			return fmt.Errorf("failed to open log file: %w", err)
-		}
+	// No defer file.Close() because this stays open for the entire time the process is running
+	file, err = wfs.Create(fsys, latestPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create log file: %w", err)
 	}
 
 	if file == nil {
 		file = os.Stdout
 	} else {
-		file = io.MultiWriter(os.Stdout, file)
+		file = multiWriteCloser{io.MultiWriter(os.Stdout, file)}
 	}
 
-	handler := NewBracketHandler(file)
-	slog.SetDefault(slog.New(handler))
+	return file, nil
+}
 
-	if old_log_error != nil {
-		slog.Warn(old_log_error.Error())
+// InitDefault calls ArchivePrevious, then CreateWriter, after which it creates a new BracketHandler and sets it as the default slog logger.
+func InitDefault(fsys fs.FS, logDir, name string) error {
+	err := ArchivePrevious(fsys, logDir, name)
+	if err != nil {
+		return err
 	}
+	stream, err := CreateWriter(fsys, logDir, name)
+	if err != nil {
+		return err
+	}
+	h := NewBracketHandler(stream)
+	slog.SetDefault(slog.New(h))
 
 	return nil
 }
+
+type multiWriteCloser struct{ io.Writer }
+
+var _ io.WriteCloser = (*multiWriteCloser)(nil)
+
+func (multiWriteCloser) Close() error { return nil }

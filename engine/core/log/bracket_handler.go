@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 )
@@ -37,20 +39,27 @@ func (h *BracketHandler) Handle(_ context.Context, r slog.Record) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	t := r.Time.Format(time.DateTime)
-	lvl := r.Level.String()
 	msg := r.Message
 
+	if r.Level >= slog.LevelError {
+		frames := runtime.CallersFrames([]uintptr{r.PC})
+		frame, _ := frames.Next()
+
+		r.AddAttrs(slog.String(
+			"source",
+			fmt.Sprintf("%s:%d", frame.File, frame.Line),
+		))
+	}
 	if r.NumAttrs() > 0 {
 		attrs := make([]string, 0, r.NumAttrs())
 		r.Attrs(func(a slog.Attr) bool {
-			attrs = append(attrs, fmt.Sprintf("%s=%v", a.Key, a.Value.Any()))
+			attrs = append(attrs, fmt.Sprintf("%s: %v", a.Key, a.Value.Any()))
 			return true
 		})
-		msg = fmt.Sprintf("%s %s", msg, attrs)
+		msg = fmt.Sprintf("%s\n%s", msg, strings.Join(attrs, "\n"))
 	}
 
-	line := fmt.Sprintf("[%s] [%s] %s\n", t, lvl, msg)
+	line := fmt.Sprintf("[%s] [%s] %s\n", r.Time.Format(time.DateTime), r.Level.String(), msg)
 	_, err := h.out.Write([]byte(line))
 	return err
 }
