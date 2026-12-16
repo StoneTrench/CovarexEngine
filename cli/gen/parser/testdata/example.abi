@@ -1,0 +1,47 @@
+module lib_abi_math {
+	type Vec3<T> struct { 
+		X T
+		Y T
+		Z T
+	}
+	type Color<T> struct{ 
+		R T
+		G T
+		B T
+		A T
+	}
+	type AABB struct {
+		Offset Vec3<f32>
+		Scale Vec3<f32>
+	}
+}
+
+module env {
+	fn log-info(msg string)
+	fn log-warn(msg string)
+	fn log-error(msg string)
+
+	fn config-set-int(name string, value i64)
+	fn config-set-float(name string, value f64)
+	fn config-set-string(name string, value string)
+
+	fn config-get-int(name string)(value i64)
+	fn config-get-float(name string)(value f64)
+	fn config-get-string(name string)(value string)
+}
+
+module resources {
+	import lib_abi_math
+	
+	type BlockType struct {
+		Name string
+		Color Color<u8>
+		IsSolid bool
+		Collision []AABB
+		ModelIdentifier string
+	}
+
+	fn reg-add-block(block BlockType)(namespaceid Result<string, string>)
+	fn reg-get-block(namespaceid string)(block Result<BlockType, string>)
+	fn append-lang(name string)(err Option<string>)
+}

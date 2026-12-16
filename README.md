@@ -55,7 +55,7 @@ Release tarballs: `_dist/`.
 
 ### ABI Bindings
 
-Refer to [this](./cli/gen/README.md).
+For more details you can look at the dedicated [documentation](./cli/gen/README.md).
 
 ```sh
 go run github.com/StoneTrench/CovarexEngine/cli/gen -l go -s bindings/env.abi -o bindings/

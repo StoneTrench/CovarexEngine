@@ -20,8 +20,9 @@ type HostModuleBuilder struct {
 }
 
 type HostBinding = struct {
-	Name string
-	Fn   any
+	Module string
+	Name   string
+	Method any
 }
 
 func (g *HostModuleBuilder) Init(ctx context.Context, rt wazero.Runtime, name string) *HostModuleBuilder {
