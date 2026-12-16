@@ -9,12 +9,6 @@ import (
 
 type fnLookup func(name string) (*cnv_type, error)
 
-type Module struct {
-	Name  string
-	Types []TypeField
-	Funcs []TypeField
-}
-
 type cnv_module struct {
 	Module  Module
 	TypeMap map[string]int
@@ -108,6 +102,7 @@ func convert_module(modules *[]cnv_module, t *astModule) error {
 		return nil, fmt.Errorf("declaration %s doesn't exist", name)
 	}
 
+	// DO NOT REMOVE THE FOR LOOP, IT IS HERE BECAUSE res.Types MIGHT GROW
 	for i := 0; i < len(res.Types); i++ {
 		d := res.Types[i]
 		// if it has generics then we dont emit it, generics are compile time only
@@ -121,9 +116,10 @@ func convert_module(modules *[]cnv_module, t *astModule) error {
 					continue
 				}
 			}
-			res.Module.Types = append(res.Module.Types, TypeField{
-				Name: d.Raw.Name,
-				Type: t,
+			res.Module.Types = append(res.Module.Types, TypeDecl{
+				Description: d.Raw.Description,
+				Name:        d.Raw.Name,
+				Type:        t,
 			})
 		}
 	}
@@ -138,9 +134,11 @@ func convert_module(modules *[]cnv_module, t *astModule) error {
 				continue
 			}
 		}
-		res.Module.Funcs = append(res.Module.Funcs, TypeField{
-			Name: d.Raw.Name,
-			Type: t,
+		res.Module.Funcs = append(res.Module.Funcs, FuncDecl{
+			Description: d.Raw.Description,
+			Name:        d.Raw.Name,
+			Inputs:      t.Inputs,
+			Outputs:     t.Outputs,
 		})
 	}
 

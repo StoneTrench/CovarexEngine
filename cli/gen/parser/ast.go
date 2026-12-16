@@ -18,13 +18,15 @@ type astDecls struct {
 	Impt *astDeclImport `parser:"| @@"`
 }
 type astDeclType struct {
-	Name     string   `parser:"'type' @Ident"`
-	Generics []string `parser:"('<' @Ident (',' @Ident)* '>')?"`
-	Type     *astType `parser:"@@"`
+	Description string   `parser:"@Comment*"`
+	Name        string   `parser:"'type' @Ident"`
+	Generics    []string `parser:"('<' @Ident (',' @Ident)* '>')?"`
+	Type        *astType `parser:"@@"`
 }
 type astDeclFunc struct {
-	Name string            `parser:"'fn' @Ident"`
-	Type *astFuncSignature `parser:"@@"`
+	Description string            `parser:"@Comment*"`
+	Name        string            `parser:"'fn' @Ident"`
+	Type        *astFuncSignature `parser:"@@"`
 }
 type astDeclImport struct {
 	Name string `parser:"'import' @Ident"`

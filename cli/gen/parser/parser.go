@@ -1,3 +1,4 @@
+// Package parser implements the parsing of .abi WASM interface files.
 package parser
 
 import (
