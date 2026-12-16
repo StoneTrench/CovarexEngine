@@ -20,6 +20,7 @@ type HostModuleBuilder struct {
 }
 
 type HostBinding = struct {
+	Module string
 	Name   string
 	Method any
 }
