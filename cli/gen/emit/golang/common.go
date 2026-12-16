@@ -53,6 +53,19 @@ func (c *CommonEmitter) Next(t *types.Type) Name {
 	}
 }
 
+func writeTypeDeclaration(w io.Writer, decl parser.TypeDecl) {
+	pname := naming.ToPascalCase(decl.Name)
+	fmt.Fprint(w, strings.ReplaceAll(decl.Description, decl.Name, pname))
+	fmt.Fprint(w, "\n")
+	fmt.Fprintf(w, "type %s %s;\n", pname, stringType(decl.Type))
+
+	if decl.Type.Kind == types.TypeKindEnum {
+		for i := range decl.Type.Variants {
+			v := naming.ToPascalCase(decl.Type.Variants[i])
+			fmt.Fprintf(w, "const %s%s %s = %d;\n", pname, v, pname, i)
+		}
+	}
+}
 func createPackage(folder string, m parser.Module) (io.WriteCloser, error) {
 	name := naming.ToFlatCase(m.Name)
 	folder = path.Join(folder, name)
@@ -77,7 +90,6 @@ import "context"
 
 	return file, nil
 }
-
 func writeBufferFunctions(w io.Writer) {
 	fmt.Fprint(w, `
 
@@ -297,14 +309,14 @@ func (c *CommonEmitter) wireResult(name Name) error {
 		return err
 	}
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "var %s %s;\n", name, c.StringType(name.Type))
+		fmt.Fprintf(c.w, "var %s %s;\n", name, stringType(name.Type))
 		fmt.Fprintf(c.w, "%s.Flag = %s;\n", name, isok)
 	}
 
 	fmt.Fprintf(c.w, "if %s {\n", isok)
 	value := c.Next(name.Type.Type0)
 	if c.mode == WireModeWrite {
-		fmt.Fprintf(c.w, "%s:=%s.Value.(%s);\n", value, name, c.StringType(value.Type))
+		fmt.Fprintf(c.w, "%s:=%s.Value.(%s);\n", value, name, stringType(value.Type))
 	}
 	if err := c.wireName(value); err != nil {
 		return err
@@ -315,7 +327,7 @@ func (c *CommonEmitter) wireResult(name Name) error {
 	fmt.Fprint(c.w, "} else {\n")
 	value = c.Next(name.Type.Type1)
 	if c.mode == WireModeWrite {
-		fmt.Fprintf(c.w, "%s:=%s.Value.(%s);\n", value, name, c.StringType(value.Type))
+		fmt.Fprintf(c.w, "%s:=%s.Value.(%s);\n", value, name, stringType(value.Type))
 	}
 	if err := c.wireName(value); err != nil {
 		return err
@@ -337,7 +349,7 @@ func (c *CommonEmitter) wireOption(name Name) error {
 		return err
 	}
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "var %s %s;\n", name, c.StringType(name.Type))
+		fmt.Fprintf(c.w, "var %s %s;\n", name, stringType(name.Type))
 		fmt.Fprintf(c.w, "%s.Flag = %s;\n", name, isok)
 	}
 
@@ -359,7 +371,7 @@ func (c *CommonEmitter) wireOption(name Name) error {
 
 func (c *CommonEmitter) wireStruct(name Name) error {
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "var %s %s;\n", name, c.StringType(name.Type))
+		fmt.Fprintf(c.w, "var %s %s;\n", name, stringType(name.Type))
 	}
 	for i := range name.Type.Fields {
 		field := &name.Type.Fields[i]
@@ -379,17 +391,17 @@ func (c *CommonEmitter) wireStruct(name Name) error {
 }
 func (c *CommonEmitter) wireEnum(name Name) error {
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "var %s %s;\n", name, c.StringType(name.Type))
+		fmt.Fprintf(c.w, "var %s %s;\n", name, stringType(name.Type))
 	}
 	fname := c.Next(name.Type.Type0)
 	if c.mode == WireModeWrite {
-		fmt.Fprintf(c.w, "%s:=%s(%s);\n", fname, c.StringType(fname.Type), name)
+		fmt.Fprintf(c.w, "%s:=%s(%s);\n", fname, stringType(fname.Type), name)
 	}
 	if err := c.wireName(fname); err != nil {
 		return err
 	}
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "%s=%s(%s);\n", name, c.StringType(name.Type), fname)
+		fmt.Fprintf(c.w, "%s=%s(%s);\n", name, stringType(name.Type), fname)
 	}
 
 	return nil
@@ -400,7 +412,7 @@ func (c *CommonEmitter) wireArray(name Name) error {
 	index := c.Next(name.Type.Type0)
 
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "%s:=make(%s,%d);\n", name, c.StringType(name.Type), name.Type.Count)
+		fmt.Fprintf(c.w, "%s:=make(%s,%d);\n", name, stringType(name.Type), name.Type.Count)
 	}
 	fmt.Fprintf(c.w, "for %s := range %d {\n", index, name.Type.Count)
 	if c.mode == WireModeWrite {
@@ -421,13 +433,13 @@ func (c *CommonEmitter) wireSlice(name Name) error {
 	length := c.Next(types.Usize)
 
 	if c.mode == WireModeWrite {
-		fmt.Fprintf(c.w, "%s:=(%s)(len(%s));\n", length, c.StringType(length.Type), name)
+		fmt.Fprintf(c.w, "%s:=(%s)(len(%s));\n", length, stringType(length.Type), name)
 	}
 	if err := c.wireName(length); err != nil {
 		return err
 	}
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "%s:=make(%s,%s);\n", name, c.StringType(name.Type), length)
+		fmt.Fprintf(c.w, "%s:=make(%s,%s);\n", name, stringType(name.Type), length)
 	}
 	fmt.Fprintf(c.w, "for %s := range %s {\n", index, length)
 	if c.mode == WireModeWrite {
@@ -443,17 +455,17 @@ func (c *CommonEmitter) wireSlice(name Name) error {
 	return nil
 }
 
-func (c *CommonEmitter) StringTypeFields(t []types.TypeField, sep string, comma string) string {
+func stringTypeFields(t []types.TypeField, sep string, comma string) string {
 	elms := make([]string, len(t))
 	for i := range t {
-		elms[i] = c.StringTypeField(t[i], sep)
+		elms[i] = stringTypeField(t[i], sep)
 	}
 	return strings.Join(elms, comma)
 }
-func (c *CommonEmitter) StringTypeField(t types.TypeField, sep string) string {
-	return fmt.Sprintf("%s%s%s", t.Name, sep, c.StringType(t.Type))
+func stringTypeField(t types.TypeField, sep string) string {
+	return fmt.Sprintf("%s%s%s", t.Name, sep, stringType(t.Type))
 }
-func (c *CommonEmitter) StringType(t *types.Type) string {
+func stringType(t *types.Type) string {
 	switch t.Kind {
 	case types.TypeKindVoid:
 		return "struct{}"
@@ -495,19 +507,19 @@ func (c *CommonEmitter) StringType(t *types.Type) string {
 	case types.TypeKindAnonymous:
 		return t.Name
 	case types.TypeKindResult:
-		return fmt.Sprintf("Result[%s,%s]", c.StringType(t.Type0), c.StringType(t.Type1))
+		return fmt.Sprintf("Result[%s,%s]", stringType(t.Type0), stringType(t.Type1))
 	case types.TypeKindOption:
-		return fmt.Sprintf("Option[%s]", c.StringType(t.Type0))
+		return fmt.Sprintf("Option[%s]", stringType(t.Type0))
 	case types.TypeKindStruct:
-		return fmt.Sprintf("struct{%s}", c.StringTypeFields(t.Fields, " ", ";"))
+		return fmt.Sprintf("struct{%s}", stringTypeFields(t.Fields, " ", ";"))
 	case types.TypeKindEnum:
 		return naming.ToPascalCase(t.Name)
 	case types.TypeKindArray:
-		return fmt.Sprintf("[%d]%s", t.Count, c.StringType(t.Type0))
+		return fmt.Sprintf("[%d]%s", t.Count, stringType(t.Type0))
 	case types.TypeKindSlice:
-		return fmt.Sprintf("[]%s", c.StringType(t.Type0))
+		return fmt.Sprintf("[]%s", stringType(t.Type0))
 	case types.TypeKindFunc:
-		return fmt.Sprintf("func(%s)(%s)", c.StringTypeFields(t.Inputs, " ", ","), c.StringTypeFields(t.Outputs, " ", ","))
+		return fmt.Sprintf("func(%s)(%s)", stringTypeFields(t.Inputs, " ", ","), stringTypeFields(t.Outputs, " ", ","))
 	}
 	return "INVALID"
 }

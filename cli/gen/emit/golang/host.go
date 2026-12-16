@@ -41,6 +41,7 @@ func (g *HostEmitter) emitModule(m parser.Module) error {
 
 	fmt.Fprint(g.w, `
 import "github.com/tetratelabs/wazero/api"
+import "fmt"
 var _ api.Module
 
 func wasmBufferConsume(buffer *[]byte, size int) {
@@ -48,18 +49,46 @@ func wasmBufferConsume(buffer *[]byte, size int) {
 }
 
 func copyBufferToGuest(ctx context.Context, mod api.Module, buffer *[]byte, opp, ocp uint32) {
+	if mod == nil {
+		panic("copyBufferToGuest: nil module")
+	}
+	if buffer == nil {
+		panic("copyBufferToGuest: nil buffer pointer")
+	}
+	mem:=mod.Memory()
+	if mem == nil {
+		panic("copyBufferToGuest: nil module memory")
+	}
+
 	l := uint32(len(*buffer))
 	var p uint32
 	
-	mem:=mod.Memory()
 	if l != 0 {
-		res, err := mod.ExportedFunction("__wasm_alloc").Call(ctx, uint64(l));
-		if err != nil {panic(err)}
+		alloc := mod.ExportedFunction("__wasm_alloc")
+		if alloc == nil {
+			panic("copyBufferToGuest: __wasm_alloc not exported")
+		}
+
+		res, err := alloc.Call(ctx, uint64(l));
+		if err != nil {panic(fmt.Errorf("copyBufferToGuest: wasm allocation failed: %w", err))}
+
+		if len(res) == 0 {
+			panic("copyBufferToGuest: allocator returned no result")
+		}
 		p = uint32(res[0])
-		mem.Write(p, *buffer)
+
+		if !mem.Write(p, *buffer) {
+			panic("copyBufferToGuest: failed to write buffer")
+		}
 	}
-	mem.WriteUint32Le(opp, p)
-	mem.WriteUint32Le(ocp, l)
+
+	if !mem.WriteUint32Le(opp, p) {
+		panic("copyBufferToGuest: failed to write pointer")
+	}
+
+	if !mem.WriteUint32Le(ocp, l) {
+		panic("copyBufferToGuest: failed to write length")
+	}
 }
 
 `)
@@ -67,7 +96,7 @@ func copyBufferToGuest(ctx context.Context, mod api.Module, buffer *[]byte, opp,
 	writeBufferFunctions(file)
 
 	for _, field := range m.Types {
-		fmt.Fprintf(g.w, "type %s %s;\n", naming.ToPascalCase(field.Name), g.StringType(field.Type))
+		writeTypeDeclaration(g.w, field)
 	}
 	err_list := []error{}
 	for _, field := range m.Funcs {
@@ -89,13 +118,13 @@ func (g *HostEmitter) emitFunc(module parser.Module, f parser.FuncDecl) error {
 	fmt.Fprintf(g.w, "func %s(%s func(%s)(%s)) struct{ Module string; Name string; Method any } {\n",
 		naming.ToPascalCase(f.Name),
 		callback,
-		g.StringTypeFields(append(
+		stringTypeFields(append(
 			[]types.TypeField{
 				{Name: ctx.Name, Type: ctx.Type},
 				{Name: mod.Name, Type: mod.Type},
 			}, f.Inputs...,
 		), " ", ", "),
-		g.StringTypeFields(f.Outputs, " ", ", "),
+		stringTypeFields(f.Outputs, " ", ", "),
 	)
 
 	fmt.Fprint(g.w, "return struct{ Module string; Name string; Method any }{\n")
@@ -105,7 +134,7 @@ func (g *HostEmitter) emitFunc(module parser.Module, f parser.FuncDecl) error {
 
 	ip, ic := g.Next(types.Usize), g.Next(types.Usize)
 	opp, ocp := g.Next(types.Usize), g.Next(types.Usize)
-	// str_usize := g.StringType(types.Usize)
+	// str_usize := stringType(types.Usize)
 
 	if len(f.Inputs) != 0 && len(f.Outputs) != 0 {
 		fmt.Fprintf(g.w, "func(%s context.Context,%s api.Module,%s,%s,%s,%s uint32){\n", ctx, mod, ip, ic, opp, ocp)

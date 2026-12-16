@@ -40,53 +40,17 @@ func (g *GuestEmitter) emitModule(m parser.Module) error {
 	g.w = file
 
 	fmt.Fprint(g.w, `
-var wasmGuestAllocations = map[uint32][]byte{}
-var wasmGuestBufferAllocations = map[*[]byte]uint32{}
-
-//go:wasmexport __wasm_alloc
-func wasmAllocGuestBuffer(size uint32) uint32 {
-	if size == 0 {
-		return 0
-	}
-	buffer := make([]byte, int(size))
-	ptr := uint32(uintptr(unsafe.Pointer(&buffer[0])))
-	wasmGuestAllocations[ptr] = buffer
-	return ptr
-}
-
-func wasmRegisterGuestBuffer(buffer *[]byte, ptr uint32, size uint32) {
-	if size == 0 {
-		*buffer = nil
-		return
-	}
-	if ptr == 0 {
-		panic("WASM host returned a nil pointer for a non-empty buffer")
-	}
-	*buffer = unsafe.Slice((*byte)(unsafe.Pointer(uintptr(ptr))), int(size))
-	wasmGuestBufferAllocations[buffer] = uint32(uintptr(ptr))
-}
+import . "github.com/StoneTrench/CovarexEngine/cli/gen/library/guestalloc"
 
 func wasmBufferConsume(buffer *[]byte, size int) {
-	*buffer = (*buffer)[size:]
-	if len(*buffer) == 0 {
-		if ptr, ok := wasmGuestBufferAllocations[buffer]; ok {
-			delete(wasmGuestBufferAllocations, buffer)
-			if ptr != 0 {
-				delete(wasmGuestAllocations, ptr)
-			}
-			*buffer = nil
-		}
-	}
+	WasmBufferConsume(buffer, size)
 }
 `)
 
 	writeBufferFunctions(file)
 
 	for _, field := range m.Types {
-		pname := naming.ToPascalCase(field.Name)
-		fmt.Fprint(g.w, strings.ReplaceAll(field.Description, field.Name, pname))
-		fmt.Fprint(g.w, "\n")
-		fmt.Fprintf(g.w, "type %s %s;\n", pname, g.StringType(field.Type))
+		writeTypeDeclaration(g.w, field)
 	}
 	for _, field := range m.Funcs {
 		fmt.Fprintf(g.w, "//go:wasmimport %s %s\n", m.Name, field.Name)
@@ -118,8 +82,8 @@ func (g *GuestEmitter) emitFunc(f parser.FuncDecl) error {
 	fmt.Fprint(g.w, "\n")
 	fmt.Fprintf(g.w, "func %s(%s)(%s) {\n",
 		pname,
-		g.StringTypeFields(f.Inputs, " ", ", "),
-		g.StringTypeFields(f.Outputs, " ", ", "),
+		stringTypeFields(f.Inputs, " ", ", "),
+		stringTypeFields(f.Outputs, " ", ", "),
 	)
 
 	if len(f.Inputs) != 0 {
@@ -138,7 +102,7 @@ func (g *GuestEmitter) emitFunc(f parser.FuncDecl) error {
 		}
 	}
 
-	str_usize := g.StringType(types.Usize)
+	str_usize := stringType(types.Usize)
 
 	ip, ic := g.Next(types.Usize), g.Next(types.Usize)
 	op, oc := g.Next(types.Usize), g.Next(types.Usize)
@@ -178,7 +142,7 @@ func (g *GuestEmitter) emitFunc(f parser.FuncDecl) error {
 		g.mode = WireModeRead
 
 		fmt.Fprintf(g.w, "%s:=new([]byte);\n", g.buffer)
-		fmt.Fprintf(g.w, "wasmRegisterGuestBuffer(%s, %s, %s);\n", g.buffer, op, oc)
+		fmt.Fprintf(g.w, "WasmRegisterGuestBuffer(%s, %s, %s);\n", g.buffer, op, oc)
 
 		rets := make([]string, len(f.Outputs))
 		for i, field := range f.Outputs {
