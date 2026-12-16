@@ -1,3 +1,4 @@
+// Package library contains the special types, used by the binding to represent sum types.
 package library
 
 import "fmt"
