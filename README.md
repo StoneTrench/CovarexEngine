@@ -2,6 +2,10 @@
 
 This previously was a game, but the game and the engine has been split into two repositories.
 
+## AI disclaimer
+
+This project is 100% human-slop, any bug or mistake is entirely anthropogenic.
+
 ## Features
 
 Platform:
