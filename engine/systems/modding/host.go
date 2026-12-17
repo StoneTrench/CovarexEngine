@@ -32,8 +32,8 @@ func InstantiateHostModules(ctx context.Context, rt wazero.Runtime, bindings []H
 
 	for i := range bindings {
 		b := bindings[i]
-		m, ok := modules[b.Module]
-		if !ok {
+		m, exists := modules[b.Module]
+		if !exists {
 			m = rt.NewHostModuleBuilder(b.Module)
 			modules[b.Module] = m
 		}
