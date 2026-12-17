@@ -13,13 +13,13 @@ import (
 	"github.com/StoneTrench/CovarexEngine/cli/gen/parser"
 )
 
-type Config struct {
+type config struct {
 	Src  string
 	Lang string
 	Out  string
 }
 
-func parseFlags() *Config {
+func parseFlags() *config {
 	var (
 		src  = flag.String("s", "env.abi", "input `.abi` source file")
 		lang = flag.String("l", "go", "target language directory `<target>/<lang>/*.tmpl`")
@@ -27,7 +27,7 @@ func parseFlags() *Config {
 	)
 	flag.Parse()
 
-	return &Config{
+	return &config{
 		Src:  *src,
 		Lang: *lang,
 		Out:  *out,
@@ -43,7 +43,7 @@ func main() {
 	}
 }
 
-func cli(input *Config) error {
+func cli(input *config) error {
 	modules, err := parser.ParseSource(input.Src)
 	if err != nil {
 		return err

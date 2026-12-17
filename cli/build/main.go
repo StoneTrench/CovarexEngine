@@ -14,14 +14,14 @@ import (
 	"time"
 )
 
-func Echo(f string, args ...any) {
+func echo(f string, args ...any) {
 	fmt.Printf("[Build] %s\n", fmt.Sprintf(f, args...))
 }
-func EchoErr(f string, args ...any) {
+func echoErr(f string, args ...any) {
 	fmt.Printf("[Build] (Error) %s\n", fmt.Sprintf(f, args...))
 }
 
-type Config struct {
+type config struct {
 	DistDir     string
 	OutputDir   string
 	ProjectName string
@@ -33,11 +33,11 @@ type Config struct {
 func main() {
 	c := parseFlags()
 
-	Echo("Collecting info")
+	echo("Collecting info")
 
 	engine_meta, err := resolveEngineMeta()
 	if err != nil {
-		EchoErr("failed to resolve meta: %v", err)
+		echoErr("failed to resolve meta: %v", err)
 		os.Exit(1)
 	}
 	tag, commit := gitDescribe()
@@ -64,7 +64,7 @@ func main() {
 		env = append(env, "CGO_ENABLED=0")
 	}
 
-	Echo("%s v%s %s (%s) %s/%s", c.ProjectName, tag, commit, built, c.TargetOS, c.TargetARCH)
+	echo("%s v%s %s (%s) %s/%s", c.ProjectName, tag, commit, built, c.TargetOS, c.TargetARCH)
 
 	pairs := [][2]string{
 		{"build_name", c.ProjectName},
@@ -80,30 +80,30 @@ func main() {
 	}
 	ldflags := strings.TrimSpace(b.String())
 
-	Echo("Building")
+	echo("Building")
 	cmd := exec.Command("go", "build", "-trimpath", "-ldflags", ldflags, "-o", output, ".")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
-		EchoErr("Build failed: %v", err)
+		echoErr("Build failed: %v", err)
 		os.Exit(1)
 	}
-	Echo("Output: %s", output)
+	echo("Output: %s", output)
 
 	// 3. Package
 	if !c.Release {
 		return
 	}
-	Echo("Compressing release")
+	echo("Compressing release")
 	archive := filepath.Join(c.DistDir, fmt.Sprintf("%s_%s-%s-%s.tar.gz",
 		strings.ReplaceAll(c.ProjectName, " ", "_"), tag, c.TargetOS, c.TargetARCH))
 	if err := tarball(c.OutputDir, archive); err != nil {
-		EchoErr("Compression failed: %v", err)
+		echoErr("Compression failed: %v", err)
 		os.Exit(1)
 	}
 }
 
-func parseFlags() *Config {
+func parseFlags() *config {
 	var (
 		distributable = flag.String("dist", "_dist", "directory to put the released project")
 		output        = flag.String("out", "_out", "directory to put the built project")
@@ -114,7 +114,7 @@ func parseFlags() *Config {
 	)
 	flag.Parse()
 
-	c := &Config{
+	c := &config{
 		DistDir:     *distributable,
 		OutputDir:   *output,
 		ProjectName: *projectname,
@@ -136,7 +136,7 @@ func resolveEngineMeta() (string, error) {
 }
 func gitDescribe() (tag, commit string) {
 	if _, err := exec.Command("git", "rev-parse", "--verify", "HEAD").Output(); err != nil {
-		EchoErr("Git error: %v", err)
+		echoErr("Git error: %v", err)
 		return "0.0.0-untracked", "no-commit"
 	}
 	out, err := exec.Command("git", "describe", "--tags", "--abbrev=0").Output()

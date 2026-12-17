@@ -6,12 +6,12 @@ func Test_cli(t *testing.T) {
 	tests := []struct {
 		name string // description of this test case
 		// Named input parameters for target function.
-		input   *Config
+		input   *config
 		wantErr bool
 	}{
 		{
 			name: "Test 1",
-			input: &Config{
+			input: &config{
 				Src:  "parser/testdata/example.abi",
 				Lang: "go",
 				Out:  "parser/testdata/",
