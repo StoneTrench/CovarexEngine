@@ -15,9 +15,7 @@ gen -l go -s ./env.abi -o ./out/
 Steps:
 1. Parse the input `.abi` file
 1. Collect function and type declarations, and evaluate generics
-1. Build IR (intermediate representation)
-1. Apply the chosen templates to the IR
-1. Write the generated bindings
+1. Invoke the chosen Emitter to produce the bindings
 
 ## Syntax
 
@@ -73,117 +71,18 @@ module resources {
 }
 ```
 
-# Intermediate Representation (IR)
+# The type system
 
-The `guest.tmpl` and `host.tmpl` entrypoint templates should be called `main`.
+## Type
 
-## Helper functions
-
-These convert a string in any case to the given case.
-
-- `ToCamelCase`
-- `ToPascalCase`
-- `ToSnakeCase`
-- `ToScreamingSnakeCase`
-- `ToKebabCase`
-- `ToScreamingKebabCase`
-- `ToTrainCase`
-- `ToFlatCase`
-- `ToScreamingFlatCase`
-
-## IR Module
-
+- `Kind`: [`TypeKind`](#typekind)
 - `Name`: `string`
-- `Types`: [`[]Name`](#ir-name-or-typefield)
-- `Guest`: [`[]FuncDecl`](#ir-funcdecl)
-- `Host`: [`[]FuncDecl`](#ir-funcdecl)
-
-## IR FuncDecl
-
-- `Module`: [`*Module`](#ir-module)
-- `Name`: `string`
-- `Input`: [`[]Name`](#ir-name-or-typefield)
-- `Output`: [`[]Name`](#ir-name-or-typefield)
-- `OutputAsStruct`: [`*Type`](#ir-type)
-- `AbiMode`: [`AbiMode`](#ir-abi-mode)
-
-- `WriteBuffer`: [`Name`](#ir-name-or-typefield)
-- `ReadBuffer`: [`Name`](#ir-name-or-typefield)
-
-- `Block`: [`[]Instr`](#ir-instr)
-
-## IR Abi Mode
-
-| `AbiMode`           | Value        | Description                                    |
-|---------------------|--------------|------------------------------------------------|
-| `AbiMode_ReadWrite` | `read_write` | Binding (Func) has both inputs and outputs. Wire should get all 4 arguments (input pointer, input size, output pointer pointer, output size pointer).    |
-| `AbiMode_Read`      | `read`       | Binding (Func) only has outputs. Wire should get only 2 arguments (output pointer pointer, output size pointer).               |
-| `AbiMode_Write`     | `write`      | Binding (Func) only has inputs. Wire should get only 2 arguments (input pointer, input size).                |
-| `AbiMode_Void`      | `void`       | Binding (Func) has neither inputs nor outputs. Wire should get no arguments.   |
-
-## IR Instr
-
-- `Func`: [`*FuncDecl`](#ir-funcdecl)
-- `Kind`: [`InstrKind`](#ir-instrkind)
-- `Index`: `int` Index of the instruction in the block.
-- `Args`: [`[]Argument`](#ir-argument)
-
-## IR InstrKind
-
-| `InstrKind`             | Value            | Argument signature                                 | Description                                    |
-|-------------------------|------------------|----------------------------------------------------|------------------------------------------------|
-| `InstrCall`             | `call`           | `<fn:string,Name> <in:[]Name> <out:[]Name>`        | Calls a function.                              |
-| `InstrCallWire`         | `call_wire`      | `<in_buf:Name> <out_buf:Name>`                     | Calls the host, mode is dictated by `AbiMode`. |
-| `InstrStructGet`        | `struct_get`     | `<struct:Name> <field:string> <out:Name>`          |                                                |
-| `InstrStructSet`        | `struct_set`     | `<struct:Name> <field:string> <in:Name>`           |                                                |
-| `InstrArrayGet`         | `array_get`      | `<array:Name> <index:Name> <out:Name>`             |                                                |
-| `InstrArraySet`         | `array_set`      | `<array:Name> <index:Name> <in:Name>`              |                                                |
-| `InstrSliceLength`      | `slice_length`   | `<slice:Name> <out:Name>`                          |                                                |
-| `InstrSliceGet`         | `slice_get`      | `<array:Name> <index:Name> <out:Name>`             |                                                |
-| `InstrSliceSet`         | `slice_set`      | `<array:Name> <index:Name> <in:Name>`              |                                                |
-| `InstrStmtIf`           | `stmt_if`        | `<cond:Name> <body:[]Instr> <else:[]Instr>`                       |                                                |
-| `InstrStmtFor`          | `stmt_for`       | `<index:Name> <count:Name,integer> <body:[]Instr>` |                                                |
-| `InstrStmtValueNew`     | `value_new`      | `<out:Name>`                                       |                                                |
-| `InstrStmtValueNewSize` | `value_new_size` | `<out:Name> <size:Name>`                           |                                                |
-| `InstrEnumTagGet`       | `enum_tag_get`   | `<enum:Name> <out:Name>`                           |                                                |
-| `InstrEnumTagSet`       | `enum_tag_set`   | `<enum:Name> <in:Name>`                            |                                                |
-
-## IR Argument
-
-- `Kind`: [`ArgKind`](#ir-argkind)
-- `Args`: [`[]Argument`](#ir-argument)
-- `Block`: [`[]Instr`](#ir-instr)
-- `Name`: `string`
-- `Integer`: `int`
-- `Type`: [`*Type`](#ir-type)
-
-## IR ArgKind
-
-| `ArgKind`        | Value     | Field        | Description               |
-|------------------|-----------|--------------|---------------------------|
-| `ArgKindArgs`    | `args`    | `Args`       | List of nested arguments. |
-| `ArgKindBlock`   | `block`   | `Block`      | List of instructions.     |
-| `ArgKindName`    | `name`    | `Name, Type` | Name and type of a value. |
-| `ArgKindString`  | `string`  | `Name`       | String literal.           |
-| `ArgKindInteger` | `integer` | `Integer`    | Integer literal.          |
-| `ArgKindType`    | `type`    | `Type`       | Type reference.           |
-| `ArgKindNil`     | `nil`     |              | No value.                 |
-
-## IR Name or TypeField
-
-- `Name`: `string`
-- `Type`: [`*Type`](#ir-type)
-
-## IR Type
-
-- `Kind`: [`TypeKind`](#ir-typekind)
-- `Name`: `string`
-- `Type0`: [`*Type`](#ir-type)
-- `Type1`: [`*Type`](#ir-type)
+- `Type0`: [`*Type`](#type)
+- `Type1`: [`*Type`](#type)
 - `Count`: `int`
-- `Fields`: [`[]TypeField`](#ir-name-or-typefield)
-- `Inputs`: [`[]TypeField`](#ir-name-or-typefield)
-- `Outputs`: [`[]TypeField`](#ir-name-or-typefield)
+- `Fields`: [`[]TypeField`](#typefield)
+- `Inputs`: [`[]TypeField`](#typefield)
+- `Outputs`: [`[]TypeField`](#typefield)
 - `Variants`: `[]string`
 
 | Type                | `Name` | `Type0` | `Type1` | `Fields` | `Variants` | `Count` | `Inputs` | `Outputs` |
@@ -198,7 +97,12 @@ These convert a string in any case to the given case.
 | `TypeKindSlice`     |        | x       |         |          |            |         |          |           |
 | `TypeKindFunc`      |        |         |         |          |            |         | x        | x         |
 
-## IR TypeKind
+## TypeField
+
+- `Name`: `string`
+- `Type`: [`*Type`](#type)
+
+## TypeKind
 
 These are the kinds of types that the ir uses.
 
@@ -228,40 +132,6 @@ These are the kinds of types that the ir uses.
 | `TypeKindArray`     | `array`         | Fixed-size collection.                                 |
 | `TypeKindSlice`     | `slice`         | Dynamic-size collection.                               |
 | `TypeKindFunc`      | `func`          | Function type. Cannot be encoded.                      |
-
-## IR Buffer helper functions
-
-These are referenced by `InstrCall`. They have to be implemented in the host and guest.
-
-- `BufferWriteU8 (<buf:Name> <value:Name>) ()`
-- `BufferWriteU16 (<buf:Name> <value:Name>) ()`
-- `BufferWriteU32 (<buf:Name> <value:Name>) ()`
-- `BufferWriteU64 (<buf:Name> <value:Name>) ()`
-- `BufferWriteI8 (<buf:Name> <value:Name>) ()`
-- `BufferWriteI16 (<buf:Name> <value:Name>) ()`
-- `BufferWriteI32 (<buf:Name> <value:Name>) ()`
-- `BufferWriteI64 (<buf:Name> <value:Name>) ()`
-- `BufferWriteF32 (<buf:Name> <value:Name>) ()`
-- `BufferWriteF64 (<buf:Name> <value:Name>) ()`
-
-- `BufferWriteBool (<buf:Name> <value:Name>) ()`
-- `BufferWriteString (<buf:Name> <value:Name>) ()`
-- `BufferWriteUsize (<buf:Name> <value:Name>) ()`
-
-- `BufferReadU8 (<buf:Name>) (<value:Name>)`
-- `BufferReadU16 (<buf:Name>) (<value:Name>)`
-- `BufferReadU32 (<buf:Name>) (<value:Name>)`
-- `BufferReadU64 (<buf:Name>) (<value:Name>)`
-- `BufferReadI8 (<buf:Name>) (<value:Name>)`
-- `BufferReadI16 (<buf:Name>) (<value:Name>)`
-- `BufferReadI32 (<buf:Name>) (<value:Name>)`
-- `BufferReadI64 (<buf:Name>) (<value:Name>)`
-- `BufferReadF32 (<buf:Name>) (<value:Name>)`
-- `BufferReadF64 (<buf:Name>) (<value:Name>)`
-
-- `BufferReadBool (<buf:Name>) (<value:Name>)`
-- `BufferReadString (<buf:Name>) (<value:Name>)`
-- `BufferReadUsize (<buf:Name>) (<value:Name>)`
 
 ## Wire format
 
