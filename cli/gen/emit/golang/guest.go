@@ -108,8 +108,11 @@ func (g *GuestEmitter) emitFunc(f parser.FuncDecl) error {
 	op, oc := g.Next(types.Usize), g.Next(types.Usize)
 
 	if len(f.Inputs) != 0 {
-		fmt.Fprintf(g.w, "%s:=(%s)(uintptr(unsafe.Pointer(%s)));\n", ip, str_usize, g.buffer)
 		fmt.Fprintf(g.w, "%s:=(%s)(len(*%s));\n", ic, str_usize, g.buffer)
+		fmt.Fprintf(g.w, "var %s %s;\n", ip, str_usize)
+		fmt.Fprintf(g.w, "if %s != 0 {\n", ic)
+		fmt.Fprintf(g.w, "%s=(%s)(uintptr(unsafe.Pointer(&((*%s)[0]))));\n", ip, str_usize, g.buffer)
+		fmt.Fprint(g.w, "}\n")
 	}
 
 	if len(f.Outputs) != 0 {
