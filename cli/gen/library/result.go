@@ -8,13 +8,13 @@ type Result[S, F any] struct {
 	Flag  bool
 }
 
-func Ok[S any, F any](value S) Result[S, F] {
+func Ok[F, S any](value S) Result[S, F] {
 	return Result[S, F]{
 		Flag:  true,
 		Value: value,
 	}
 }
-func Err[S any, F any](value F) Result[S, F] {
+func Err[S, F any](value F) Result[S, F] {
 	return Result[S, F]{
 		Flag:  false,
 		Value: value,
