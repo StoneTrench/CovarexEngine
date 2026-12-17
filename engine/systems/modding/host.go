@@ -2,6 +2,7 @@ package modding
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/tetratelabs/wazero"
@@ -17,6 +18,7 @@ There's not really a need to make more than one Runtime.
 type HostModuleBuilder struct {
 	rt     wazero.Runtime
 	module wazero.HostModuleBuilder
+	name   string
 }
 
 type HostBinding = struct {
@@ -25,28 +27,33 @@ type HostBinding = struct {
 	Method any
 }
 
-func (g *HostModuleBuilder) Init(ctx context.Context, rt wazero.Runtime, name string) *HostModuleBuilder {
-	g.rt = rt
-	g.module = g.rt.NewHostModuleBuilder(name)
-	return g
-}
-func (g *HostModuleBuilder) Add(b HostBinding) *HostModuleBuilder {
-	g.module.NewFunctionBuilder().WithFunc(b.Method).Export(b.Name)
-	return g
-}
-func (g *HostModuleBuilder) Instantiate(ctx context.Context) error {
-	if g.module == nil {
-		return fmt.Errorf("host module is already compiled")
-	}
-	comp, err := g.module.Compile(ctx)
-	if err != nil {
-		return fmt.Errorf("failed to compile host module: %w", err)
-	}
-	defer comp.Close(ctx)
-	_, err = g.rt.InstantiateModule(ctx, comp, wazero.NewModuleConfig())
-	if err != nil {
-		return fmt.Errorf("failed to instantiate host module: %w", err)
+func InstantiateHostModules(ctx context.Context, rt wazero.Runtime, bindings []HostBinding) error {
+	modules := make(map[string]wazero.HostModuleBuilder)
+
+	for i := range bindings {
+		b := bindings[i]
+		m, ok := modules[b.Module]
+		if !ok {
+			m = rt.NewHostModuleBuilder(b.Module)
+			modules[b.Module] = m
+		}
+		m.NewFunctionBuilder().WithFunc(b.Method).Export(b.Name)
 	}
 
-	return nil
+	err_list := []error{}
+	for name, m := range modules {
+		comp, err := m.Compile(ctx)
+		if err != nil {
+			err_list = append(err_list, fmt.Errorf("failed to compile host module %q: %w", name, err))
+			continue
+		}
+		defer comp.Close(ctx)
+		mod, err := rt.InstantiateModule(ctx, comp, wazero.NewModuleConfig())
+		if err != nil {
+			err_list = append(err_list, fmt.Errorf("failed to instantiate host module %q: %w", name, err))
+			continue
+		}
+		_ = mod
+	}
+	return errors.Join(err_list...)
 }
