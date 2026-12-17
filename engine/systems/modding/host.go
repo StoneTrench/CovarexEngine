@@ -1,3 +1,4 @@
+// Package modding has header loading and handling for guest modules, dependency resolution and host binding instantiation utilities.
 package modding
 
 import (
@@ -27,6 +28,7 @@ type HostBinding = struct {
 	Method any
 }
 
+// InstantiateHostModules instantiates new host modules and registers each binding to the correct one.
 func InstantiateHostModules(ctx context.Context, rt wazero.Runtime, bindings []HostBinding) error {
 	modules := make(map[string]wazero.HostModuleBuilder)
 

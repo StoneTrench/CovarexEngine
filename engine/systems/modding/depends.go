@@ -149,7 +149,7 @@ func single_mod_check_issues(coll HeaderCollection, issues *[]DependencyIssue, h
 	}
 }
 
-// Analyze module list, and return list of issues between mods
+// CheckForHeaderIssues analyzes the guest module list, and returns a list of dependency issues that it finds.
 func CheckForHeaderIssues(coll HeaderCollection) []DependencyIssue {
 	issues := []DependencyIssue{}
 
@@ -161,7 +161,4 @@ func CheckForHeaderIssues(coll HeaderCollection) []DependencyIssue {
 	return issues
 }
 
-// Sort the module list
-// func AutoSortModules(coll *HeaderCollection) []DependencyIssue {
-
-// }
+// TODO: Implement auto sort for guest module lists.
