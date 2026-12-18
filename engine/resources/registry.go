@@ -327,7 +327,7 @@ func (r *Registry[T, I]) GetIdPanic(ident string) I {
 	return res
 }
 
-// Creates a snapshot of the registry.
+// Iterate creates a snapshot of the registry and returns an iterator for it.
 func (r *Registry[T, I]) Iterate() iter.Seq2[string, T] {
 	r.mu.RLock()
 
