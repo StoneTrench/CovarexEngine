@@ -3,71 +3,100 @@ package modding
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/StoneTrench/CovarexEngine/engine/platform"
 )
 
-type DependencySeverity uint8
+var (
+	// ErrModuleConflictExists when a module exists but it shouldn't.
+	ErrModuleConflictExists = errors.New("incompatible modules")
+	// ErrModuleConflictExists when a module doesn't exist, but it should.
+	ErrModuleRequiredMissing = errors.New("missing module")
 
-const (
-	DependencySeverity_Info DependencySeverity = iota
-	DependencySeverity_Warning
-	DependencySeverity_Error
+	// ErrModuleShouldLoadAfter when the target module should load before this module, but doesn't.
+	ErrModuleShouldLoadAfter = errors.New("this module should load after the target module")
+	// ErrModuleShouldLoadBefore when the target module should load after this module, but doesn't
+	ErrModuleShouldLoadBefore = errors.New("this module should load before the target module")
+
+	// ErrGraphHasCycle when the modules cannot be sorted, because LoadBefore and LoadAfter created a cycle.
+	ErrGraphHasCycle = errors.New("dependency loading order graph has at least one cycle")
+	// ErrGraphSelfReferencial when a LoadAfter or LoadBefore contains the ModuleId.
+	ErrGraphSelfReferencial = errors.New("module references itself in the load ordering")
 )
 
+// IssueSeverity is the severity level of the dependency issue.
+type IssueSeverity uint8
+
+const (
+	IssueSeverityInfo IssueSeverity = iota
+	IssueSeverityWarning
+	IssueSeverityError
+)
+
+// DependencyIssue implements the error interface, and is used to represent issues collected by the dependency resolver and similar systems.
 type DependencyIssue struct {
+	// ModuleId is the unique identifier of the guest module that has the issue.
 	ModuleId string
+
+	// TargetId is the unique identifier of the guest module with which ModuleId has an issue with.
 	TargetId string
-	Op       string
-	Message  string
-	Severity DependencySeverity
+
+	// Op is the kind of issue it has, the check that was failed.
+	Op string
+
+	// Message is an explanation of the issue.
+	Message error
+
+	// Severity is the severity of the issue.
+	Severity IssueSeverity
 }
 
 func (e *DependencyIssue) Error() string {
-	res := e.Message
+	res := e.Message.Error()
 
 	if len(e.Op) > 0 {
 		res = fmt.Sprintf("%s: %s", e.Op, res)
 	}
 
 	if e.ModuleId != e.TargetId {
-		res = fmt.Sprintf("%s has a problem with %s: %s", e.ModuleId, e.TargetId, res)
+		res = fmt.Sprintf("%q has a problem with %q: %s", e.ModuleId, e.TargetId, res)
 	} else {
-		res = fmt.Sprintf("%s has a problem: %s", e.ModuleId, res)
+		res = fmt.Sprintf("%q has a problem: %s", e.ModuleId, res)
 	}
 
 	return res
 }
 
 const (
-	// checkfor_NOT_EXISTS makes a DependencyIssue error if the module exists.
-	checkfor_NOT_EXISTS uint8 = iota
-	// checkfor_EXISTS makes a DependencyIssue error if the module does not exist.
-	checkfor_EXISTS
+	// checkforNotExists makes a DependencyIssue error if the module exists.
+	checkforNotExists uint8 = iota
+	// checkforExists makes a DependencyIssue error if the module does not exist.
+	checkforExists
 )
 
-func validate_map(coll HeaderCollection, issues *[]DependencyIssue, cnst map[string]semver.Constraints, mod_id string, op string, severity DependencySeverity, checkfor uint8) {
+func validate_map(coll HeaderCollection, issues *[]DependencyIssue, cnst map[string]semver.Constraints, mod_id string, op string, severity IssueSeverity, checkfor uint8) {
 	for other_id, constraint := range cnst {
 		other, other_exists := coll.IdMap[other_id]
 		var err error
 
 		switch checkfor {
-		case checkfor_NOT_EXISTS:
+		case checkforNotExists:
 			if other_exists {
 				head := coll.Headers[other]
 				if ok := constraint.Check(head.Version); ok {
-					err = fmt.Errorf("incompatible module")
+					err = ErrModuleConflictExists
 				}
 			}
-		case checkfor_EXISTS:
+		case checkforExists:
 			if other_exists {
 				head := coll.Headers[other]
 				if ok, errs := constraint.Validate(head.Version); !ok {
 					err = errors.Join(errs...)
 				}
 			} else {
-				err = fmt.Errorf("missing module")
+				err = ErrModuleRequiredMissing
 			}
 		}
 
@@ -77,7 +106,7 @@ func validate_map(coll HeaderCollection, issues *[]DependencyIssue, cnst map[str
 				TargetId: other_id,
 				Op:       op,
 				Severity: severity,
-				Message:  err.Error(),
+				Message:  err,
 			})
 		}
 	}
@@ -86,67 +115,82 @@ func single_mod_check_issues(coll HeaderCollection, issues *[]DependencyIssue, h
 	game_version := platform.GetTag()
 
 	// check game version
-	if ok, errs := h.Compat.GameVersion.Validate(game_version); !ok {
+	if ok, errs := h.Compat.HostVersion.Validate(game_version); !ok {
 		*issues = append(*issues, DependencyIssue{
 			ModuleId: h.ModuleId,
 			TargetId: h.ModuleId,
-			Op:       "check_game_version",
-			Severity: DependencySeverity_Error,
-			Message:  errors.Join(errs...).Error(),
+			Op:       "check host version",
+			Severity: IssueSeverityError,
+			Message:  errors.Join(errs...),
 		})
 	}
 
 	// check exists
 	validate_map(
 		coll, issues, h.Compat.Depends,
-		h.ModuleId, "check_depends", DependencySeverity_Error, checkfor_EXISTS,
+		h.ModuleId, "check depends", IssueSeverityError, checkforExists,
 	)
 	validate_map(
 		coll, issues, h.Compat.Recommends,
-		h.ModuleId, "check_recommends", DependencySeverity_Warning, checkfor_EXISTS,
+		h.ModuleId, "check recommends", IssueSeverityWarning, checkforExists,
 	)
 	validate_map(
 		coll, issues, h.Compat.Suggests,
-		h.ModuleId, "check_suggests", DependencySeverity_Info, checkfor_EXISTS,
+		h.ModuleId, "check suggests", IssueSeverityInfo, checkforExists,
 	)
 	validate_map(
 		coll, issues, h.Compat.Conflicts,
-		h.ModuleId, "check_conflicts", DependencySeverity_Warning, checkfor_NOT_EXISTS,
+		h.ModuleId, "check conflicts", IssueSeverityWarning, checkforNotExists,
 	)
 	validate_map(
 		coll, issues, h.Compat.Breaks,
-		h.ModuleId, "check_breaks", DependencySeverity_Error, checkfor_NOT_EXISTS,
+		h.ModuleId, "check breaks", IssueSeverityError, checkforNotExists,
 	)
 
 	// check order
 	// something something topological sort
 	mod_index := coll.IdMap[h.ModuleId]
-	for _, other_id := range h.Compat.LoadBefore {
-		if other_index, exists := coll.IdMap[other_id]; exists {
+	for _, other_id := range h.Compat.LoadAfter {
+		if h.ModuleId == other_id {
+			*issues = append(*issues, DependencyIssue{
+				ModuleId: h.ModuleId,
+				Op:       "check load after",
+				Severity: IssueSeverityError,
+				Message:  ErrGraphSelfReferencial,
+			})
+		} else if other_index, exists := coll.IdMap[other_id]; exists {
 			if other_index > mod_index {
 				*issues = append(*issues, DependencyIssue{
 					ModuleId: h.ModuleId,
 					TargetId: other_id,
-					Op:       "check_load_before",
-					Severity: DependencySeverity_Error,
-					Message:  "target should load before the module",
+					Op:       "check load after",
+					Severity: IssueSeverityError,
+					Message:  ErrModuleShouldLoadAfter,
 				})
 			}
 		}
 	}
-	for _, other_id := range h.Compat.LoadAfter {
-		if other_index, exists := coll.IdMap[other_id]; exists {
+	for _, other_id := range h.Compat.LoadBefore {
+		if h.ModuleId == other_id {
+			*issues = append(*issues, DependencyIssue{
+				ModuleId: h.ModuleId,
+				Op:       "check load before",
+				Severity: IssueSeverityError,
+				Message:  ErrGraphSelfReferencial,
+			})
+		} else if other_index, exists := coll.IdMap[other_id]; exists {
 			if other_index < mod_index {
 				*issues = append(*issues, DependencyIssue{
 					ModuleId: h.ModuleId,
 					TargetId: other_id,
-					Op:       "check_load_after",
-					Severity: DependencySeverity_Error,
-					Message:  "target should load after the module",
+					Op:       "check load before",
+					Severity: IssueSeverityError,
+					Message:  ErrModuleShouldLoadBefore,
 				})
 			}
 		}
 	}
+
 }
 
 // CheckForHeaderIssues analyzes the guest module list, and returns a list of dependency issues that it finds.
@@ -154,11 +198,84 @@ func CheckForHeaderIssues(coll HeaderCollection) []DependencyIssue {
 	issues := []DependencyIssue{}
 
 	for i := range coll.Headers {
-		h := coll.Headers[i]
+		h := &coll.Headers[i]
 		single_mod_check_issues(coll, &issues, h)
 	}
 
 	return issues
 }
 
-// TODO: Implement auto sort for guest module lists.
+// SortModules sorts the modules inside HeaderCollection based on the LoadBefore and LoadAfter lists of the headers.
+// If it finds a cycle, returns ErrGraphHasCycle.
+func SortModules(coll *HeaderCollection) error {
+	incomingEdges := make([]int, coll.Len())
+	outgoingEdges := make([][]int, coll.Len())
+
+	// compute edges
+	for n := range coll.Headers {
+		h := &coll.Headers[n]
+
+		for _, id := range h.Compat.LoadAfter {
+			if m, exists := coll.IdMap[id]; exists {
+				oe := outgoingEdges[m]
+				if !slices.Contains(oe, n) {
+					incomingEdges[n]++
+					outgoingEdges[m] = append(oe, n)
+				}
+			}
+		}
+		for _, id := range h.Compat.LoadBefore {
+			if m, exists := coll.IdMap[id]; exists {
+				oe := outgoingEdges[n]
+				if !slices.Contains(oe, m) {
+					incomingEdges[m]++
+					outgoingEdges[n] = append(oe, m)
+				}
+			}
+		}
+	}
+
+	// populate open set
+	hasNoIncoming := make([]int, 0, coll.Len())
+	edgeCount := 0
+	for n, edges := range incomingEdges {
+		edgeCount += edges
+		if edges == 0 {
+			hasNoIncoming = append(hasNoIncoming, n)
+		}
+	}
+
+	// b-begin
+	ordering := make([]int, 0, coll.Len())
+	for len(hasNoIncoming) > 0 {
+		last_index := len(hasNoIncoming) - 1
+		n := hasNoIncoming[last_index]
+		hasNoIncoming = hasNoIncoming[:last_index]
+		ordering = append(ordering, n)
+
+		for _, m := range outgoingEdges[n] {
+			incomingEdges[m]--
+			edgeCount--
+			if incomingEdges[m] == 0 {
+				hasNoIncoming = append(hasNoIncoming, m)
+			}
+		}
+		outgoingEdges[n] = nil
+	}
+
+	if edgeCount > 0 {
+		return ErrGraphHasCycle
+	}
+
+	// apply
+	sorted := make([]GuestModuleHeader, coll.Len())
+	for i, idx := range ordering {
+		sorted[i] = coll.Headers[idx]
+	}
+	coll.Headers = sorted
+
+	for i, header := range coll.Headers {
+		coll.IdMap[header.ModuleId] = i
+	}
+	return nil
+}
