@@ -21,7 +21,7 @@ type config struct {
 
 func parseFlags() *config {
 	src := flag.String("src", "./engine/...", "Source packages")
-	out := flag.String("out", "./CovarexEngine.wiki", "Output directory")
+	out := flag.String("out", "./wiki", "Output directory")
 	flag.Parse()
 
 	return &config{
