@@ -205,9 +205,14 @@ func CheckForHeaderIssues(coll HeaderCollection) []DependencyIssue {
 	return issues
 }
 
-// SortModules sorts the modules inside HeaderCollection based on the LoadBefore and LoadAfter lists of the headers.
-// If it finds a cycle, returns ErrGraphHasCycle.
-func SortModules(coll *HeaderCollection) error {
+// OrderModules computes the correct order of the headers inside HeaderCollection based on the LoadBefore and LoadAfter lists of the headers.
+// However it doesn't sort them.
+//
+// If it finds a cycle, returns ErrGraphHasCycle. It still returns the ordering that it found.
+//
+// It returns an ordering, which maps the current index of the header to the new index of the header.
+// There is an ApplyOrdering utility function in core/slices that reorders and array using it.
+func OrderModules(coll HeaderCollection) ([]int, error) {
 	incomingEdges := make([]int, coll.Len())
 	outgoingEdges := make([][]int, coll.Len())
 
@@ -248,9 +253,12 @@ func SortModules(coll *HeaderCollection) error {
 	// b-begin
 	ordering := make([]int, 0, coll.Len())
 	for len(hasNoIncoming) > 0 {
+		// remove last (n) from S
 		last_index := len(hasNoIncoming) - 1
 		n := hasNoIncoming[last_index]
 		hasNoIncoming = hasNoIncoming[:last_index]
+
+		// add n to L
 		ordering = append(ordering, n)
 
 		for _, m := range outgoingEdges[n] {
@@ -264,18 +272,8 @@ func SortModules(coll *HeaderCollection) error {
 	}
 
 	if edgeCount > 0 {
-		return ErrGraphHasCycle
+		return ordering, ErrGraphHasCycle
 	}
 
-	// apply
-	sorted := make([]GuestModuleHeader, coll.Len())
-	for i, idx := range ordering {
-		sorted[i] = coll.Headers[idx]
-	}
-	coll.Headers = sorted
-
-	for i, header := range coll.Headers {
-		coll.IdMap[header.ModuleId] = i
-	}
-	return nil
+	return ordering, nil
 }
