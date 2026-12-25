@@ -45,8 +45,8 @@ func (e *Signal[T]) EmitAsync(event T) {
 	go e.Emit(event)
 }
 
-// Sub adds a subscriber to the signal, and returns the corresponding subscriber id.
-func (e *Signal[T]) Sub(fn Handler[T]) SubId {
+// Subscribe adds a subscriber to the signal, and returns the corresponding subscriber id.
+func (e *Signal[T]) Subscribe(fn Handler[T]) SubId {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	id := e.next_id
@@ -54,6 +54,17 @@ func (e *Signal[T]) Sub(fn Handler[T]) SubId {
 	e.fns = append(e.fns, fn)
 	e.ids = append(e.ids, id)
 	return id
+}
+
+// Link subscibes the entire child signal to this parent signal.
+//
+// When the parent emits a signal, it also emits it though child. But when the child emits, it doesnt propagate up to the parent.
+//
+// Make sure to not link the two signals in a circle, that will probably cause a stack overflow.
+func (e *Signal[T]) Link(child *Signal[T]) SubId {
+	return e.Subscribe(func(e T) {
+		child.Emit(e)
+	})
 }
 
 // Unsub removes the subscribed handler. It uses swap-remove, where it replaces the removed element with the last element and shrinks the handler array by 1.
