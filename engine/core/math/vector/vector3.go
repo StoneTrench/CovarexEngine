@@ -1,6 +1,7 @@
 package vec
 
 import (
+	"fmt"
 	gomat "math"
 
 	"github.com/StoneTrench/CovarexEngine/engine/core/math"
@@ -178,4 +179,8 @@ func (v Vec3[T]) Round() Vec3[T] {
 
 func (v Vec3[T]) Equals(other Vec3[T]) bool {
 	return v.X == other.X && v.Y == other.Y && v.Z == other.Z
+}
+
+func (v Vec3[T]) String() string {
+	return fmt.Sprintf("Vec3(%v,%v,%v)", v.X, v.Y, v.Z)
 }

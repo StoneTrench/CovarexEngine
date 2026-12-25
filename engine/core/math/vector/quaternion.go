@@ -1,6 +1,7 @@
 package vec
 
 import (
+	"fmt"
 	gomat "math"
 
 	"github.com/StoneTrench/CovarexEngine/engine/core/math"
@@ -276,4 +277,8 @@ func (q Quat[T]) MulVec3(v Vec3[T]) Vec3[T] {
 		Y: v.Y + q.W*ty + (q.Z*tx - q.X*tz),
 		Z: v.Z + q.W*tz + (q.X*ty - q.Y*tx),
 	}
+}
+
+func (v Quat[T]) String() string {
+	return fmt.Sprintf("Quat(%v,%v,%v,%v)", v.X, v.Y, v.Z, v.W)
 }

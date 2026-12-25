@@ -1,6 +1,7 @@
 package vec
 
 import (
+	"fmt"
 	gomat "math"
 
 	"github.com/StoneTrench/CovarexEngine/engine/core/math"
@@ -19,11 +20,11 @@ func InitMat4x4Diagonal[T math.Number](x, y, z, w T) Mat4x4[T] {
 func InitMat4x4Identity[T math.Number]() Mat4x4[T] {
 	return InitMat4x4Diagonal[T](1, 1, 1, 1)
 }
-func InitMat4x4Translation[T math.Number](x, y, z T) Mat4x4[T] {
+func InitMat4x4Translation[T math.Number](p Vec3[T]) Mat4x4[T] {
 	return Mat4x4[T]{
-		1, 0, 0, x,
-		0, 1, 0, y,
-		0, 0, 1, z,
+		1, 0, 0, p.X,
+		0, 1, 0, p.Y,
+		0, 0, 1, p.Z,
 		0, 0, 0, 1,
 	}
 }
@@ -198,4 +199,25 @@ func (a Mat4x4[T]) MulVec3(v Vec3[T]) Vec3[T] {
 	v.Y = x*a[4] + y*a[5] + z*a[6] + a[7]
 	v.Y = x*a[8] + y*a[9] + z*a[10] + a[11]
 	return v
+}
+
+func (a Mat4x4[T]) Unpack() (
+	m11, m12, m13, m14,
+	m21, m22, m23, m24,
+	m31, m32, m33, m34,
+	m41, m42, m43, m44 T,
+) {
+	return a[0], a[1], a[2], a[3],
+		a[4], a[5], a[6], a[7],
+		a[8], a[9], a[10], a[11],
+		a[12], a[13], a[14], a[15]
+}
+
+func (a Mat4x4[T]) String() string {
+	return fmt.Sprintf("Mat4x4([%v,%v,%v,%v],[%v,%v,%v,%v],[%v,%v,%v,%v],[%v,%v,%v,%v])",
+		a[0], a[1], a[2], a[3],
+		a[4], a[5], a[6], a[7],
+		a[8], a[9], a[10], a[11],
+		a[12], a[13], a[14], a[15],
+	)
 }
