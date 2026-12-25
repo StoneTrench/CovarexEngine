@@ -78,12 +78,13 @@ type GuestModuleHeader struct {
 //	map[ModuleId]ConstraintString -> map[ModuleId]Constraint
 //
 // It also validates the ModuleIds to make sure they are valid Names.
+// If src is nil, no error is returned.
 func ParseDependencies(dst map[string]semver.Constraints, src map[string]string) error {
 	if dst == nil {
 		return fmt.Errorf("dst map was nil")
 	}
 	if src == nil {
-		return fmt.Errorf("src map was nil")
+		return nil
 	}
 
 	for mod_id, vrsn := range src {
