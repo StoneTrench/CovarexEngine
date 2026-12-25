@@ -1,0 +1,76 @@
+// Package events contains event system related things.
+package events
+
+import (
+	"sync"
+)
+
+// SubId is the id of the callback listener handler thing.
+type SubId uint16
+
+// Handler is the function that gets called by the SignalSource when an event is emitted.
+type Handler[T any] func(e T)
+
+// Signal is an event handler that has subscriber functions that it calls when this event is emitted.
+//
+// The default initializer for a signal is ready for use.
+type Signal[T any] struct {
+	mu sync.RWMutex
+
+	// fns is the list of subscribed handlers.
+	fns []Handler[T]
+	// ids contains the ids of the subscribed handlers.
+	ids []SubId
+
+	// next_id exists because the index of the listener and the id of the listener don't necessarily line up. See Unsubscribe.
+	next_id SubId
+}
+
+// Emit calls all the subscribers with event.
+//
+// It takes a snapshot of the handlers and calls them with the event. If a handler is unsubscribed after the snapshot is taken, but before they run, it will still run once.
+func (e *Signal[T]) Emit(event T) {
+	e.mu.RLock()
+	handlers := make([]Handler[T], len(e.fns))
+	copy(handlers, e.fns)
+	e.mu.RUnlock()
+
+	for _, h := range handlers {
+		h(event)
+	}
+}
+
+// EmitAsync calls Emit inside a goroutine.
+func (e *Signal[T]) EmitAsync(event T) {
+	go e.Emit(event)
+}
+
+// Sub adds a subscriber to the signal, and returns the corresponding subscriber id.
+func (e *Signal[T]) Sub(fn Handler[T]) SubId {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	id := e.next_id
+	e.next_id++
+	e.fns = append(e.fns, fn)
+	e.ids = append(e.ids, id)
+	return id
+}
+
+// Unsub removes the subscribed handler. It uses swap-remove, where it replaces the removed element with the last element and shrinks the handler array by 1.
+//
+// If a handler is unsubscribed after the snapshot is taken, but before they run, it will still run once.
+func (e *Signal[T]) Unsub(id SubId) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	last := len(e.ids) - 1
+	for i := range e.ids {
+		if e.ids[i] == id {
+			e.fns[i] = e.fns[last]
+			e.fns = e.fns[:last]
+
+			e.ids[i] = e.ids[last]
+			e.ids = e.ids[:last]
+			return
+		}
+	}
+}
