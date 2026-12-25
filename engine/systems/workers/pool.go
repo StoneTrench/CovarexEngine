@@ -160,7 +160,7 @@ func (p *Pool) Close() {
 	})
 }
 
-// CloseImmediate shuts down the workers and pool immediately, any submissions underway fail, and any jobs in the queue get dropped. This will block the thread until all workers die.
+// CloseImmediate shuts down the workers and pool immediately, any jobs still in the queue get ignored. This will block the thread until all workers die.
 func (p *Pool) CloseImmediate() {
 	p.once.Do(func() {
 		p.mu_closed.Lock()
