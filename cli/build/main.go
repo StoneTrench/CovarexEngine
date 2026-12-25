@@ -81,7 +81,7 @@ func main() {
 	ldflags := strings.TrimSpace(b.String())
 
 	echo("Building")
-	cmd := exec.Command("go", "build", "-trimpath", "-ldflags", ldflags, "-o", output, ".")
+	cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", output, ".")
 	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
