@@ -1,8 +1,6 @@
 package network
 
 import (
-	"fmt"
-	"log/slog"
 	"time"
 
 	"github.com/StoneTrench/CovarexEngine/engine/systems/network/protocol"
@@ -30,14 +28,11 @@ func HandleIncomingData(t *protocol.ReliableTransmitter, e *EventSource[NetworkE
 		select {
 		case d := <-t.ChanIncomingData:
 			if len(d) > 0 {
-				err := e.EmitImmediate(NetworkEvent{
+				e.Emit(NetworkEvent{
 					Id:     EventId_PacketReceived,
 					Sender: t.RemoteIdentifier,
 					Data:   d,
 				})
-				if err != nil {
-					slog.Error(fmt.Errorf("error occured while emitting network event: %w", err).Error())
-				}
 			}
 		default:
 			return

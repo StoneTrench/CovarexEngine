@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/StoneTrench/CovarexEngine/engine/core/events"
 	"github.com/StoneTrench/CovarexEngine/engine/systems/network/protocol"
 )
 
@@ -18,7 +17,7 @@ type Client struct {
 	Transmitter *protocol.ReliableTransmitter
 
 	listen       *net.UDPConn
-	PacketSource *EventSource[NetworkEvent]
+	PacketSource EventSource[NetworkEvent]
 	ctx          context.Context
 	ctx_cancel   context.CancelFunc
 	wait_group   sync.WaitGroup
@@ -48,11 +47,10 @@ func StartClient(ctx context.Context, address string) (*Client, error) {
 			TOO_OLD_TIMEOUT,
 		),
 
-		listen:       ln,
-		PacketSource: events.NewSource[NetworkEvent](),
-		ctx:          ctx,
-		ctx_cancel:   cancel,
-		wait_group:   sync.WaitGroup{},
+		listen:     ln,
+		ctx:        ctx,
+		ctx_cancel: cancel,
+		wait_group: sync.WaitGroup{},
 	}
 
 	s.wait_group.Add(2)
@@ -107,7 +105,7 @@ func (s *Client) go_begin_listen() {
 					slog.Error(fmt.Errorf("error occured while client was handling packet: %w", err).Error())
 				}
 
-				HandleIncomingData(trans, event_bus)
+				HandleIncomingData(trans, &event_bus)
 			}
 		}
 	}

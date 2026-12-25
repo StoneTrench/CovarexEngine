@@ -12,7 +12,7 @@ import (
 	"github.com/StoneTrench/CovarexEngine/engine/systems/network/protocol"
 )
 
-type EventSource[T any] = events.SignalSource[T]
+type EventSource[T any] = events.Signal[T]
 
 type Server struct {
 	mu           sync.RWMutex
@@ -20,7 +20,7 @@ type Server struct {
 	next_peer_id protocol.PeerId
 
 	listen       *net.UDPConn
-	PacketSource *EventSource[NetworkEvent]
+	PacketSource EventSource[NetworkEvent]
 	ctx          context.Context
 	ctx_cancel   context.CancelFunc
 	wait_group   sync.WaitGroup
@@ -42,7 +42,6 @@ func StartServer(ctx context.Context, port uint16) (*Server, error) {
 		next_peer_id: protocol.PeerId_MIN_ALLOWED, // rest is handled by GetPeerId
 
 		listen:       ln,
-		PacketSource: events.NewSource[NetworkEvent](),
 		ctx:          ctx,
 		ctx_cancel:   cancel,
 		wait_group:   sync.WaitGroup{},
@@ -117,13 +116,10 @@ func (s *Server) go_begin_listen() {
 				if err != nil {
 					slog.Error(fmt.Errorf("error occured while server was connecting to new client: %w", err).Error())
 				}
-				err = s.PacketSource.EmitImmediate(NetworkEvent{
+				s.PacketSource.Emit(NetworkEvent{
 					Id:     EventId_PeerConnected,
 					Sender: peer_id,
 				})
-				if err != nil {
-					slog.Error(fmt.Errorf("error occured while server was connecting to new client: %w", err).Error())
-				}
 
 			} else {
 				var exists bool
@@ -139,7 +135,7 @@ func (s *Server) go_begin_listen() {
 				slog.Error(fmt.Errorf("error occured while server was handling packet: %w", err).Error())
 			}
 
-			HandleIncomingData(peer.Transmitter, s.PacketSource)
+			HandleIncomingData(peer.Transmitter, &s.PacketSource)
 
 		mu_continue:
 			s.mu.Unlock()
