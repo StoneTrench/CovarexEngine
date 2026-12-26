@@ -1,68 +1,88 @@
 package protocol
 
-import "unsafe"
-
-// PROTOCOL_VERSION is incremented on breaking changes.
-const PROTOCOL_VERSION = 0
-const NETWORK_PROTOCOL = "udp"
-
-type PeerId uint32
-
-const (
-	// This peer has no peer id yet.
-	PeerId_ConnectionRequest PeerId = 0
-	// Peer id of the server.
-	PeerId_Server PeerId = 1
-	// Largest peer id which may not be used.
-	PeerId_MAX_STATIC PeerId = PeerId_Server
-	// Next largest peer id which may be used after the ones which cannot be used.
-	PeerId_MIN_ALLOWED PeerId = PeerId_MAX_STATIC + 1
-	// Largest peer id which may be used.
-	PeerId_MAX PeerId = (1 << (SIZEOF_PeerId * 8)) - 1
+import (
+	"errors"
+	"fmt"
 )
 
-type SeqNum uint16
+var (
+	ErrPacketTooLarge    = errors.New("packet was too large")
+	ErrPacketTooSmall    = errors.New("packet was too small")
+	ErrInvalidProtocolId = errors.New("invalid protocol id")
 
-const MAX_CLIENTS_ON_SERVER = int(PeerId_MAX - PeerId_MAX_STATIC)
-const PROTOCOL_ID uint32 = 0x836414d1
+	ErrInvalidPacketType  = errors.New("invalid packet type")
+	ErrInvalidControlType = errors.New("invalid control type")
 
-type PayloadType uint8
-
-const (
-	PayloadType_CONTROL  PayloadType = 0
-	PayloadType_ORIGINAL PayloadType = 1
-	PayloadType_SPLIT    PayloadType = 2
-	PayloadType_RELIABLE PayloadType = 3
+	ErrChunkCountTooSmall = errors.New("chunk count was too small")
+	ErrChunkCountTooLarge = errors.New("chunk count was too large")
+	ErrChunkCountMismatch = errors.New("chunk count mismatch")
+	ErrChunkIndexTooLarge = errors.New("chunk index was too large")
 )
 
+type PacketType uint8
 type ControlType uint8
+type PeerId uint16
+type SeqNum uint16
+type Channel uint8
 
 const (
-	ControlType_SET_PEER_ID ControlType = 0
-	ControlType_ACK         ControlType = 1
-	ControlType_PING        ControlType = 2 // keepalive empty control packet
-	ControlType_DISCONNECT  ControlType = 3
+	PacketTypeInvalid PacketType = iota
+
+	PacketTypeControl
+	PacketTypeOriginal
+	PacketTypeSplit
+	PacketTypeReliable
+)
+const (
+	ControlTypeInvalid ControlType = iota
+
+	ControlTypeACK
+	ControlTypeSetPeerId
+	ControlTypePing
+	ControlTypeDisco
+)
+const (
+	PeerIdConnecting PeerId = iota
+	PeerIdServer
+
+	PeerIdMaxReserved = PeerIdServer
 )
 
-// Sizes of the elements
-
-const SIZEOF_PROTOCOL_ID = int(unsafe.Sizeof(PROTOCOL_ID))
-const SIZEOF_PeerId = int(unsafe.Sizeof(PeerId(0)))
-const SIZEOF_SequenceNumber = int(unsafe.Sizeof(SeqNum(0)))
-const SIZEOF_PayloadType = int(unsafe.Sizeof(PayloadType(0)))
-const SIZEOF_ControlType = int(unsafe.Sizeof(ControlType(0)))
-const SIZEOF_ChunkCount = int(unsafe.Sizeof(ChunkCount(0)))
-const SIZEOF_ChunkIndex = int(unsafe.Sizeof(ChunkIndex(0)))
-
-const HEADER_SIZE = SIZEOF_PROTOCOL_ID + SIZEOF_PeerId
-const HEADER_SIZE_CONTROL = SIZEOF_PayloadType + SIZEOF_ControlType
-const HEADER_SIZE_ORIGINAL = SIZEOF_PayloadType
-const HEADER_SIZE_SPLIT = SIZEOF_PayloadType + SIZEOF_SequenceNumber + SIZEOF_ChunkCount + SIZEOF_ChunkIndex
-const HEADER_SIZE_RELIABLE = SIZEOF_PayloadType + SIZEOF_SequenceNumber
-
-const PACKET_SIZE = 1 << 9
-const PAYLOAD_SIZE_MAX = PACKET_SIZE - HEADER_SIZE
-const PAYLOAD_SIZE_ORIGINAL = PAYLOAD_SIZE_MAX - HEADER_SIZE_ORIGINAL
-const PAYLOAD_SIZE_RELIABLE_ORIGINAL = PAYLOAD_SIZE_ORIGINAL - HEADER_SIZE_RELIABLE
-const PAYLOAD_SIZE_SPLIT = PAYLOAD_SIZE_MAX - HEADER_SIZE_SPLIT
-const PAYLOAD_SIZE_RELIABLE_SPLIT = PAYLOAD_SIZE_SPLIT - HEADER_SIZE_RELIABLE
+func (t PacketType) String() string {
+	switch t {
+	case PacketTypeControl:
+		return "control"
+	case PacketTypeOriginal:
+		return "original"
+	case PacketTypeSplit:
+		return "split"
+	case PacketTypeReliable:
+		return "reliable"
+	default:
+		return "invalid"
+	}
+}
+func (t ControlType) String() string {
+	switch t {
+	case ControlTypeACK:
+		return "acknowledged"
+	case ControlTypeSetPeerId:
+		return "setpeerid"
+	case ControlTypePing:
+		return "ping"
+	case ControlTypeDisco:
+		return "disconnect"
+	default:
+		return "invalid"
+	}
+}
+func (t PeerId) String() string {
+	switch t {
+	case PeerIdConnecting:
+		return "connecting"
+	case PeerIdServer:
+		return "server"
+	default:
+		return fmt.Sprintf("p%d", t)
+	}
+}
