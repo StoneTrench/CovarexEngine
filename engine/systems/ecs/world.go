@@ -1,3 +1,4 @@
+// Package ecs is an entity component system.
 package ecs
 
 import (
@@ -8,23 +9,23 @@ import (
 )
 
 var (
-	ErrTooManyComponents = fmt.Errorf("only up to %d component types are allowed to be declared at one time", MAX_COMPONENT_TYPES)
+	ErrTooManyComponents = fmt.Errorf("only up to %d component types are allowed to be declared at one time", MaxComponentTypes)
 	ErrInvalidComponent  = errors.New("invalid component store id")
 	ErrOutdatedEntity    = errors.New("outdated entity id, entity was already removed")
 	ErrInvalidStride     = errors.New("invalid value for component store stride, must be greater than zero")
 )
 
-const MAX_COMPONENT_TYPES = 64
+const MaxComponentTypes = 64
 
 type Entity struct {
-	id  csize_t
+	id  cSize
 	gen uint16
 }
 
 type World struct {
 	mu sync.RWMutex
 
-	dead       []csize_t
+	dead       []cSize
 	entityMask []uint64
 	gens       []uint16
 	stores     []store
@@ -37,23 +38,23 @@ func NewWorld() *World {
 	return &World{}
 }
 
-func impl_Validate(w *World, e Entity, component csize_t) error {
-	if csize_t(len(w.stores)) <= component {
+func implValidate(w *World, e Entity, component cSize) error {
+	if cSize(len(w.stores)) <= component {
 		return ErrInvalidComponent
 	}
-	if csize_t(len(w.gens)) <= e.id {
+	if cSize(len(w.gens)) <= e.id {
 		return ErrInvalidEntityId
 	}
 	if w.gens[e.id] != e.gen {
 		return ErrOutdatedEntity
 	}
-	if component >= MAX_COMPONENT_TYPES {
+	if component >= MaxComponentTypes {
 		return ErrInvalidComponent
 	}
 	return nil
 }
 
-func impl_SetComponent[T any](w *World, e Entity, component csize_t, value *T) error {
+func implSetComponent[T any](w *World, e Entity, component cSize, value *T) error {
 	err := w.stores[component].SetComponent(e, toBytes(value))
 	if err != nil {
 		return err
@@ -61,8 +62,8 @@ func impl_SetComponent[T any](w *World, e Entity, component csize_t, value *T) e
 	w.entityMask[e.id] |= 1 << component
 	return nil
 }
-func impl_RemoveComponent(w *World, e Entity, component csize_t) error {
-	if !impl_HasComponent(w, e, component) {
+func implRemoveComponent(w *World, e Entity, component cSize) error {
+	if !implHasComponent(w, e, component) {
 		return ErrNoComponent
 	}
 	err := w.stores[component].RemoveComponent(e)
@@ -72,68 +73,68 @@ func impl_RemoveComponent(w *World, e Entity, component csize_t) error {
 	w.entityMask[e.id] &= ^(1 << component)
 	return nil
 }
-func impl_GetComponent[T any](w *World, e Entity, component csize_t) (T, error) {
+func implGetComponent[T any](w *World, e Entity, component cSize) (T, error) {
 	var NA T
-	if !impl_HasComponent(w, e, component) {
+	if !implHasComponent(w, e, component) {
 		return NA, ErrNoComponent
 	}
-	b, err := w.stores[component].impl_GetComponentUnsafe(e)
+	b, err := w.stores[component].getComponentUnsafe(e)
 	if err != nil {
 		return NA, err
 	}
 	return fromBytes[T](b)
 }
-func impl_HasComponent(w *World, e Entity, component csize_t) bool {
+func implHasComponent(w *World, e Entity, component cSize) bool {
 	return ((w.entityMask[e.id]) & (1 << component)) > 0
 }
 
-func SetComponent[T any](w *World, e Entity, component csize_t, value T) error {
+func SetComponent[T any](w *World, e Entity, component cSize, value T) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if err := impl_Validate(w, e, component); err != nil {
+	if err := implValidate(w, e, component); err != nil {
 		return err
 	}
 
-	return impl_SetComponent(w, e, component, &value)
+	return implSetComponent(w, e, component, &value)
 }
-func RemoveComponent(w *World, e Entity, component csize_t) error {
+func RemoveComponent(w *World, e Entity, component cSize) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
-	if err := impl_Validate(w, e, component); err != nil {
+	if err := implValidate(w, e, component); err != nil {
 		return err
 	}
 
-	return impl_RemoveComponent(w, e, component)
+	return implRemoveComponent(w, e, component)
 }
-func GetComponent[T any](w *World, e Entity, component csize_t) (T, error) {
+func GetComponent[T any](w *World, e Entity, component cSize) (T, error) {
 	var NA T
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
-	if err := impl_Validate(w, e, component); err != nil {
+	if err := implValidate(w, e, component); err != nil {
 		return NA, err
 	}
 
-	return impl_GetComponent[T](w, e, component)
+	return implGetComponent[T](w, e, component)
 }
-func HasComponent(w *World, e Entity, component csize_t) bool {
+func HasComponent(w *World, e Entity, component cSize) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
-	if err := impl_Validate(w, e, component); err != nil {
+	if err := implValidate(w, e, component); err != nil {
 		return false
 	}
-	return impl_HasComponent(w, e, component)
+	return implHasComponent(w, e, component)
 }
 
-func NewComponent[T any](w *World) (csize_t, error) {
+func NewComponent[T any](w *World) (cSize, error) {
 	var NA T
 	stride := int(unsafe.Sizeof(NA))
 	return NewOpaqueComponent(w, stride)
 }
-func NewOpaqueComponent(w *World, stride int) (csize_t, error) {
+func NewOpaqueComponent(w *World, stride int) (cSize, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
@@ -141,13 +142,13 @@ func NewOpaqueComponent(w *World, stride int) (csize_t, error) {
 		return 0, ErrInvalidStride
 	}
 
-	id := csize_t(len(w.stores))
-	if id >= MAX_COMPONENT_TYPES {
+	id := cSize(len(w.stores))
+	if id >= MaxComponentTypes {
 		return 0, ErrTooManyComponents
 	}
 	w.stores = append(w.stores, store{
-		Stride:            csize_t(stride),
-		EntityToComponent: make([]csize_t, len(w.gens)),
+		Stride:            cSize(stride),
+		EntityToComponent: make([]cSize, len(w.gens)),
 	})
 
 	return id, nil
@@ -159,7 +160,7 @@ func CreateEntity(w *World) Entity {
 	defer w.mu.Unlock()
 	if len(w.dead) == 0 {
 		e := Entity{
-			id:  csize_t(len(w.gens)),
+			id:  cSize(len(w.gens)),
 			gen: 0,
 		}
 		w.gens = append(w.gens, 0)
@@ -185,16 +186,16 @@ func CreateEntity(w *World) Entity {
 func DestroyEntity(w *World, e Entity) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if csize_t(len(w.gens)) <= e.id {
+	if cSize(len(w.gens)) <= e.id {
 		return ErrInvalidEntityId
 	}
 	if w.gens[e.id] != e.gen {
 		return ErrOutdatedEntity
 	}
 	for i := range w.stores {
-		c := csize_t(i)
-		if impl_HasComponent(w, e, c) {
-			err := impl_RemoveComponent(w, e, c)
+		c := cSize(i)
+		if implHasComponent(w, e, c) {
+			err := implRemoveComponent(w, e, c)
 			if err != nil {
 				return err
 			}
@@ -210,7 +211,7 @@ func DestroyEntity(w *World, e Entity) error {
 func IsFresh(w *World, e Entity) bool {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
-	if csize_t(len(w.gens)) <= e.id {
+	if cSize(len(w.gens)) <= e.id {
 		return false
 	}
 	return w.gens[e.id] == e.gen

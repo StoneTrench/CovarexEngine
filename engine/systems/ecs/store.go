@@ -7,7 +7,7 @@ import (
 	"unsafe"
 )
 
-type csize_t uint32
+type cSize uint32
 
 var (
 	ErrInvalidSize      = errors.New("invalid component size")
@@ -18,9 +18,9 @@ var (
 )
 
 const (
-	__ERR_INVALID_SIZE  = "%w: expected %d got %d bytes"
-	__ERR_INVALID_EID   = "%w (probably forgot to resize): index outside the bounds of the array (%d)[%d]"
-	__ERR_INVALID_STATE = "%w: there are no components, and yet this entity %d claims to have a component from this set with component id %d"
+	errInvalidSize  = "%w: expected %d got %d bytes"
+	errInvalidEid   = "%w (probably forgot to resize): index outside the bounds of the array (%d)[%d]"
+	errInvalidState = "%w: there are no components, and yet this entity %d claims to have a component from this set with component id %d"
 )
 
 // store is a byte array, that stores the components as raw bytes, to allow for new component types at runtime.
@@ -28,12 +28,12 @@ type store struct {
 	mu sync.RWMutex
 
 	// Stride is the size of a single component
-	Stride csize_t
+	Stride cSize
 
 	// 0 is a sentinel value, meaning there is no component attached
-	EntityToComponent []csize_t
+	EntityToComponent []cSize
 	// there is no sentinel value
-	ComponentToEntity []csize_t
+	ComponentToEntity []cSize
 
 	// Components is the raw byte array representing the components
 	Components []byte
@@ -44,14 +44,14 @@ func (s *store) Resize(e Entity) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := e.id + 1
-	if n > csize_t(len(s.EntityToComponent)) {
-		s.EntityToComponent = append(s.EntityToComponent, make([]csize_t, n)...)
+	if n > cSize(len(s.EntityToComponent)) {
+		s.EntityToComponent = append(s.EntityToComponent, make([]cSize, n)...)
 	}
 }
 
-func (s *store) impl_GetComponentUnsafe(e Entity) ([]byte, error) {
-	if e.id >= csize_t(len(s.EntityToComponent)) {
-		return nil, fmt.Errorf(__ERR_INVALID_EID, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
+func (s *store) getComponentUnsafe(e Entity) ([]byte, error) {
+	if e.id >= cSize(len(s.EntityToComponent)) {
+		return nil, fmt.Errorf(errInvalidEid, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
 	}
 	cid := s.EntityToComponent[e.id]
 	if cid == 0 {
@@ -68,17 +68,17 @@ func (s *store) SetComponent(e Entity, src []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if csize_t(len(src)) != s.Stride {
-		return fmt.Errorf(__ERR_INVALID_SIZE, ErrInvalidSize, s.Stride, len(src))
+	if cSize(len(src)) != s.Stride {
+		return fmt.Errorf(errInvalidSize, ErrInvalidSize, s.Stride, len(src))
 	}
-	if e.id >= csize_t(len(s.EntityToComponent)) {
-		return fmt.Errorf(__ERR_INVALID_EID, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
+	if e.id >= cSize(len(s.EntityToComponent)) {
+		return fmt.Errorf(errInvalidEid, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
 	}
 
 	component_id := s.EntityToComponent[e.id]
 	if component_id == 0 {
-		count := csize_t(len(s.Components)) / s.Stride
-		if count >= (^csize_t(0)) {
+		count := cSize(len(s.Components)) / s.Stride
+		if count >= (^cSize(0)) {
 			return ErrCapacityExceeded
 		}
 
@@ -103,11 +103,11 @@ func (s *store) CopyComponent(e Entity, dst []byte) (bool, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
-	if csize_t(len(dst)) != s.Stride {
-		return false, fmt.Errorf(__ERR_INVALID_SIZE, ErrInvalidSize, s.Stride, len(dst))
+	if cSize(len(dst)) != s.Stride {
+		return false, fmt.Errorf(errInvalidSize, ErrInvalidSize, s.Stride, len(dst))
 	}
 
-	component, err := s.impl_GetComponentUnsafe(e)
+	component, err := s.getComponentUnsafe(e)
 	if err != nil {
 		return false, err
 	}
@@ -120,11 +120,11 @@ func (s *store) CopyComponentInternal(dst Entity, src Entity) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	c_dst, err := s.impl_GetComponentUnsafe(dst)
+	c_dst, err := s.getComponentUnsafe(dst)
 	if err != nil {
 		return false, err
 	}
-	c_src, err := s.impl_GetComponentUnsafe(src)
+	c_src, err := s.getComponentUnsafe(src)
 	if err != nil {
 		return false, err
 	}
@@ -137,18 +137,18 @@ func (s *store) CopyComponentInternal(dst Entity, src Entity) (bool, error) {
 func (s *store) RemoveComponent(e Entity) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e.id >= csize_t(len(s.EntityToComponent)) {
-		return fmt.Errorf(__ERR_INVALID_EID, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
+	if e.id >= cSize(len(s.EntityToComponent)) {
+		return fmt.Errorf(errInvalidEid, ErrInvalidEntityId, len(s.EntityToComponent), e.id)
 	}
 
-	cid_remove := s.EntityToComponent[e.id]           // get the component id
-	cid_last := csize_t(len(s.Components)) / s.Stride // get the last component's id
+	cid_remove := s.EntityToComponent[e.id]         // get the component id
+	cid_last := cSize(len(s.Components)) / s.Stride // get the last component's id
 
 	if cid_remove == 0 {
 		return ErrNoComponent
 	}
 	if cid_last == 0 {
-		return fmt.Errorf(__ERR_INVALID_STATE, ErrInvalidState, e.id, cid_remove)
+		return fmt.Errorf(errInvalidState, ErrInvalidState, e.id, cid_remove)
 		// return // there are no components, therefore entity shouldn't have had a component to begin with, which technically makes this an invalid state
 	}
 
