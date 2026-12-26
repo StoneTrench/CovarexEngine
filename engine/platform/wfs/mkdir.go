@@ -1,6 +1,7 @@
 package wfs
 
 import (
+	"errors"
 	"io/fs"
 	"path"
 )
@@ -13,14 +14,14 @@ type MkdirFS interface {
 func Mkdir(fsys fs.FS, name string) error {
 	msys, ok := fsys.(MkdirFS)
 	if !ok {
-		return &fs.PathError{Op: "mkdir", Path: name, Err: ErrNotImplemented}
+		return &fs.PathError{Op: "mkdir", Path: name, Err: errors.ErrUnsupported}
 	}
 	return msys.Mkdir(name)
 }
 func MkdirAll(fsys fs.FS, name string) error {
 	msys, ok := fsys.(MkdirFS)
 	if !ok {
-		return &fs.PathError{Op: "mkdirall", Path: name, Err: ErrNotImplemented}
+		return &fs.PathError{Op: "mkdirall", Path: name, Err: errors.ErrUnsupported}
 	}
 
 	var dirs []string

@@ -1,6 +1,7 @@
 package wfs
 
 import (
+	"errors"
 	"io/fs"
 )
 
@@ -14,5 +15,5 @@ func WriteFile(fsys fs.FS, name string, b []byte) error {
 		return fsys.WriteFile(name, b)
 	}
 
-	return &fs.PathError{Op: "writefile", Path: name, Err: ErrNotImplemented}
+	return &fs.PathError{Op: "writefile", Path: name, Err: errors.ErrUnsupported}
 }

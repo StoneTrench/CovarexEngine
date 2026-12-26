@@ -1,6 +1,7 @@
 package wfs
 
 import (
+	"errors"
 	"io/fs"
 )
 
@@ -14,5 +15,5 @@ func Remove(fsys fs.FS, name string) error {
 		return fsys.Remove(name)
 	}
 
-	return &fs.PathError{Op: "remove", Path: name, Err: ErrNotImplemented}
+	return &fs.PathError{Op: "remove", Path: name, Err: errors.ErrUnsupported}
 }

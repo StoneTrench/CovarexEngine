@@ -1,6 +1,10 @@
+// Package wfs extends the fs library with a writable file system interface.
+//
+// This package also contains an OS wrapper and a composite type for combining file systems.
 package wfs
 
 import (
+	"errors"
 	"io/fs"
 )
 
@@ -14,5 +18,5 @@ func Create(fsys fs.FS, name string) (File, error) {
 		return fsys.Create(name)
 	}
 
-	return nil, &fs.PathError{Op: "create", Path: name, Err: ErrNotImplemented}
+	return nil, &fs.PathError{Op: "create", Path: name, Err: errors.ErrUnsupported}
 }
