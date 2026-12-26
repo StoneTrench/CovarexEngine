@@ -97,14 +97,12 @@ func (p *Pool) worker(wrkr_id uint, timeout time.Duration) {
 		}
 	}
 }
-func (p *Pool) checkCanSubmit(j Job) error {
-	if j == nil {
-		return ErrNilJob
-	}
-
+func (p *Pool) isNotClosed() error {
+	p.muClose.RLock()
 	if p.isClosed {
 		return ErrPoolClosed
 	}
+	p.muClose.RUnlock()
 
 	return nil
 }
@@ -112,10 +110,13 @@ func (p *Pool) checkCanSubmit(j Job) error {
 // Submit submits a job to the queue.
 //
 // If the queue is full, blocks the thread until it can submit to the queue.
+//
+// Once the pool is closed, a couple submissions might still succeed, but those jobs will probably be ignored by the workers.
 func (p *Pool) Submit(j Job) error {
-	p.muClose.RLock()
-	defer p.muClose.RUnlock()
-	if err := p.checkCanSubmit(j); err != nil {
+	if j == nil {
+		return ErrNilJob
+	}
+	if err := p.isNotClosed(); err != nil {
 		return err
 	}
 
@@ -130,10 +131,13 @@ func (p *Pool) Submit(j Job) error {
 // TrySubmit submits a job to the queue.
 //
 // If the queue is full, returns an error and doesnt block.
+//
+// Once the pool is closed, a couple submissions might still succeed, but those jobs will probably be ignored by the workers.
 func (p *Pool) TrySubmit(j Job) error {
-	p.muClose.RLock()
-	defer p.muClose.RUnlock()
-	if err := p.checkCanSubmit(j); err != nil {
+	if j == nil {
+		return ErrNilJob
+	}
+	if err := p.isNotClosed(); err != nil {
 		return err
 	}
 
@@ -148,14 +152,15 @@ func (p *Pool) TrySubmit(j Job) error {
 }
 
 // Close cancels the worker context which stops workers from starting new jobs. Once all the workers have finished, it stops blocking the caller thread.
-// Any submissions that were underway when the pool began closing down will finish, but 
+// Any submissions that were underway when the pool began closing down will finish, but
 func (p *Pool) Close() error {
 	p.muClose.Lock()
-	defer p.muClose.Unlock()
 	if p.isClosed {
+		p.muClose.Unlock()
 		return ErrPoolClosed
 	}
 	p.isClosed = true
+	p.muClose.Unlock()
 
 	p.cancel()
 	p.workerWaitGroup.Wait()
