@@ -45,7 +45,7 @@ var (
 	_ RemoveFS    = (*MountedFS)(nil)
 )
 
-func NewCompositeFS() *MountedFS {
+func NewMountedFS() *MountedFS {
 	return &MountedFS{m: make(map[string]fs.FS)}
 }
 
