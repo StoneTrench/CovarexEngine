@@ -30,13 +30,10 @@ type Pool struct {
 
 	jobs chan Job
 
-	mu_closed sync.Mutex
-	is_closed bool
-
-	worker_wg sync.WaitGroup
-	once      sync.Once
-
-	SignalError events.Signal[error]
+	muClose         sync.RWMutex
+	isClosed        bool
+	workerWaitGroup sync.WaitGroup
+	SignalError     events.Signal[error]
 }
 
 // NewPool creates and initializes a new pool.
@@ -49,7 +46,7 @@ func NewPool(parent context.Context, worker_count uint, timeout time.Duration) *
 
 	p.ctx, p.cancel = context.WithCancel(parent)
 	p.jobs = make(chan Job, worker_count*2)
-	p.worker_wg.Add(int(worker_count))
+	p.workerWaitGroup.Add(int(worker_count))
 	for i := range worker_count {
 		go p.worker(i, timeout)
 	}
@@ -76,7 +73,7 @@ func (p *Pool) doJob(wrkr_id uint, job Job, ctx context.Context) {
 	}
 }
 func (p *Pool) worker(wrkr_id uint, timeout time.Duration) {
-	defer p.worker_wg.Done()
+	defer p.workerWaitGroup.Done()
 
 	for {
 		select {
@@ -104,12 +101,10 @@ func (p *Pool) checkCanSubmit(j Job) error {
 	if j == nil {
 		return ErrNilJob
 	}
-	p.mu_closed.Lock()
-	if p.is_closed {
-		p.mu_closed.Unlock()
+
+	if p.isClosed {
 		return ErrPoolClosed
 	}
-	p.mu_closed.Unlock()
 
 	return nil
 }
@@ -118,6 +113,8 @@ func (p *Pool) checkCanSubmit(j Job) error {
 //
 // If the queue is full, blocks the thread until it can submit to the queue.
 func (p *Pool) Submit(j Job) error {
+	p.muClose.RLock()
+	defer p.muClose.RUnlock()
 	if err := p.checkCanSubmit(j); err != nil {
 		return err
 	}
@@ -134,6 +131,8 @@ func (p *Pool) Submit(j Job) error {
 //
 // If the queue is full, returns an error and doesnt block.
 func (p *Pool) TrySubmit(j Job) error {
+	p.muClose.RLock()
+	defer p.muClose.RUnlock()
 	if err := p.checkCanSubmit(j); err != nil {
 		return err
 	}
@@ -148,26 +147,17 @@ func (p *Pool) TrySubmit(j Job) error {
 	}
 }
 
-// Close is graceful synchronous shutdown, new jobs cannot be submitted, but existing jobs will get done. This will block the thread until all jobs finish.
-func (p *Pool) Close() {
-	p.once.Do(func() {
-		p.mu_closed.Lock()
-		p.is_closed = true
-		p.mu_closed.Unlock()
+// Close cancels the worker context which stops workers from starting new jobs. Once all the workers have finished, it stops blocking the caller thread.
+// Any submissions that were underway when the pool began closing down will finish, but 
+func (p *Pool) Close() error {
+	p.muClose.Lock()
+	defer p.muClose.Unlock()
+	if p.isClosed {
+		return ErrPoolClosed
+	}
+	p.isClosed = true
 
-		p.worker_wg.Wait()
-		p.cancel()
-	})
-}
-
-// CloseImmediate shuts down the workers and pool immediately, any jobs still in the queue get ignored. This will block the thread until all workers die.
-func (p *Pool) CloseImmediate() {
-	p.once.Do(func() {
-		p.mu_closed.Lock()
-		p.is_closed = true
-		p.mu_closed.Unlock()
-
-		p.cancel()
-		p.worker_wg.Wait()
-	})
+	p.cancel()
+	p.workerWaitGroup.Wait()
+	return nil
 }
