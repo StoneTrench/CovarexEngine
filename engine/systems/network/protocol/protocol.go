@@ -1,138 +1,111 @@
+// Package protocol contains the networking protocol in its most basic form. Declares packets, sizes, utility functions.
+//
+// Everything is little-endian.
+//
+// The protocol is built on UDP.
 package protocol
 
 import (
+	"encoding/binary"
 	"fmt"
+	"net"
 	"unsafe"
 )
 
-/*
-
-All numbers are big-endian.
-
-Q: What is this supposed to do?
-A: It is the layer that exists between the Server/Client architecture and UDP. It handles reliable packets, split packets etc.
-
-*/
-
-// ParsePacket_WithHeader returns ok as true if it parsed the packet,
-// or false if it didn't parse any packet.
-func ParsePacket_WithHeader(buf []byte) (peer_id PeerId, payload []byte, ok bool) {
-	if len(buf) < HEADER_SIZE {
-		return 0, nil, false
-	}
-	prot_id, i := GetUint[uint32](buf, 0)
-	if prot_id != PROTOCOL_ID {
-		return 0, nil, false
-	}
-	peer_id, i = GetUint[PeerId](buf, i)
-	return peer_id, buf[i:], true
-}
-func NewPacket_WithHeader(peer_id PeerId, payload []byte) ([]byte, error) {
-	payload_size := len(payload)
-	if payload_size > PAYLOAD_SIZE_MAX {
-		return nil, fmt.Errorf("failed to add packet header: payload cannot be larger than %d bytes, actual size was %d bytes from peer %d", PAYLOAD_SIZE_MAX, payload_size, peer_id)
-	}
-	packet := NewPacket_WithHeader_Truncate(peer_id, payload)
-	return packet, nil
-}
-func NewPacket_WithHeader_Truncate(peer_id PeerId, payload []byte) []byte {
-	payload_size := min(len(payload), PAYLOAD_SIZE_MAX)
-	packet := make([]byte, HEADER_SIZE+payload_size)
-	i := 0
-	i = PutUint(packet, i, PROTOCOL_ID)
-	i = PutUint(packet, i, peer_id)
-	copy(packet[i:], payload[:payload_size])
-	return packet
-}
-
-func PutUint[T ~uint8 | ~uint16 | ~uint32 | ~uint64](b []byte, offset int, value T) int {
+// AppendUint appends to the end of the buffer the given unsigned integer.
+func AppendUint[T ~uint8 | ~uint16 | ~uint32 | ~uint64](b []byte, value T) []byte {
 	switch unsafe.Sizeof(value) {
 	case 1:
-		b[offset] = byte(value)
-		return offset + 1
+		return append(b, byte(value))
 	case 2:
-		_ = b[offset+1]
-		e := uint16(value)
-		b[offset] = byte(e >> 8)
-		b[offset+1] = byte(e)
-		return offset + 2
+		return binary.LittleEndian.AppendUint16(b, uint16(value))
 	case 4:
-		_ = b[offset+3]
-		e := uint32(value)
-		b[offset] = byte(e >> 24)
-		b[offset+1] = byte(e >> 16)
-		b[offset+2] = byte(e >> 8)
-		b[offset+3] = byte(e)
-		return offset + 4
+		return binary.LittleEndian.AppendUint32(b, uint32(value))
 	case 8:
-		_ = b[offset+7]
-		e := uint64(value)
-		b[offset] = byte(e >> 56)
-		b[offset+1] = byte(e >> 48)
-		b[offset+2] = byte(e >> 40)
-		b[offset+3] = byte(e >> 32)
-		b[offset+4] = byte(e >> 24)
-		b[offset+5] = byte(e >> 16)
-		b[offset+6] = byte(e >> 8)
-		b[offset+7] = byte(e)
-		return offset + 8
+		return binary.LittleEndian.AppendUint64(b, uint64(value))
+	default:
+		panic("unsupported integer size")
 	}
-	panic("invalid type in PutUint")
 }
-func GetUint[T ~uint8 | ~uint16 | ~uint32 | ~uint64](b []byte, offset int) (T, int) {
+
+// ShiftUintUnsafe removes the starting bytes from a buffer and returns it as an unsigned integer, and returns the shortened slice.
+func ShiftUintUnsafe[T ~uint8 | ~uint16 | ~uint32 | ~uint64](b []byte) (T, []byte) {
 	var value T
 	switch unsafe.Sizeof(value) {
 	case 1:
-		return T(b[offset]), offset + 1
+		return T(b[0]), b[1:]
 	case 2:
-		_ = b[offset+1]
-		return T(
-			uint16(b[offset])<<8 |
-				uint16(b[offset+1]),
-		), offset + 2
+		return T(binary.LittleEndian.Uint16(b)), b[2:]
 	case 4:
-		_ = b[offset+3]
-		return T(
-			uint32(b[offset])<<24 |
-				uint32(b[offset+1])<<16 |
-				uint32(b[offset+2])<<8 |
-				uint32(b[offset+3]),
-		), offset + 4
+		return T(binary.LittleEndian.Uint32(b)), b[4:]
 	case 8:
-		_ = b[offset+7]
-		return T(
-			uint64(b[offset])<<56 |
-				uint64(b[offset+1])<<48 |
-				uint64(b[offset+2])<<40 |
-				uint64(b[offset+3])<<32 |
-				uint64(b[offset+4])<<24 |
-				uint64(b[offset+5])<<16 |
-				uint64(b[offset+6])<<8 |
-				uint64(b[offset+7]),
-		), offset + 8
+		return T(binary.LittleEndian.Uint64(b)), b[8:]
+	default:
+		panic("unsupported integer size")
 	}
-	panic("invalid type in GetUint")
 }
 
-func NewPackets_WithHeaders(local_peer_id PeerId, payloads [][]byte) ([][]byte, error) {
-	packet_arr := make([][]byte, len(payloads))
-	for i, p := range payloads {
-		p, err := NewPacket_WithHeader(local_peer_id, p)
-		if err != nil {
-			return nil, fmt.Errorf("failed to construct packet: %w", err)
-		}
-		packet_arr[i] = p
+// ShiftUint removes the starting bytes from a buffer and returns it as an unsigned integer, and returns the shortened slice. Also has length checks.
+func ShiftUint[T ~uint8 | ~uint16 | ~uint32 | ~uint64](b []byte) (T, []byte, error) {
+	var value T
+	size := int(unsafe.Sizeof(value))
+
+	if len(b) < size {
+		return 0, b, ErrPacketTooSmall
 	}
-	return packet_arr, nil
+
+	switch size {
+	case 1:
+		return T(b[0]), b[1:], nil
+	case 2:
+		return T(binary.LittleEndian.Uint16(b)), b[2:], nil
+	case 4:
+		return T(binary.LittleEndian.Uint32(b)), b[4:], nil
+	case 8:
+		return T(binary.LittleEndian.Uint64(b)), b[8:], nil
+	default:
+		panic("unsupported integer size")
+	}
 }
-func NewPackets_WithReliableHeaders(local_peer_id PeerId, payloads [][]byte, reliable_seq SeqNum) ([][]byte, error) {
-	packet_arr := make([][]byte, len(payloads))
-	for i, p := range payloads {
-		p, err := NewPacket_WithHeader(local_peer_id, NewPayloadReliable(p, reliable_seq+SeqNum(i)))
-		if err != nil {
-			return nil, fmt.Errorf("failed to construct reliable packet: %w", err)
-		}
-		packet_arr[i] = p
+
+// WriteWithHeader writes a payload with the protocol header to the connection.
+func WriteWithHeader(conn *net.UDPConn, senderId PeerId, channel Channel, payload []byte) (int, error) {
+	n := SizeofHeaderPacket + len(payload)
+
+	if n > SizeofPacket {
+		return 0, fmt.Errorf("%w: %d > %d", ErrPacketTooLarge, n, SizeofPacket)
 	}
-	return packet_arr, nil
+	if n < SizeofHeaderPacket+SizeofPacketType {
+		return 0, fmt.Errorf("%w: %d < %d", ErrPacketTooSmall, n, SizeofHeaderPacket+SizeofPacketType)
+	}
+
+	b := make([]byte, 0, n)
+	b = AppendUint(b, ProtocolId)
+	b = AppendUint(b, senderId)
+	b = AppendUint(b, channel)
+	b = append(b, payload...)
+	return conn.Write(b)
+}
+
+// ReadWithHeader reads from the connection, and returns the header plus the payload.
+func ReadWithHeader(conn *net.UDPConn) (sender PeerId, channel Channel, payload []byte, err error) {
+	// Using UDP, as long as no packets are lost, each write corresponds to one read.
+
+	b := make([]byte, SizeofPacket)
+	n, err := conn.Read(b)
+	if err != nil {
+		return 0, 0, nil, err
+	}
+	if n < SizeofHeaderPacket+SizeofPacketType {
+		return 0, 0, nil, fmt.Errorf("%w: %d < %d", ErrPacketTooSmall, n, SizeofHeaderPacket+SizeofPacketType)
+	}
+	b = b[:n]
+
+	prot, b := ShiftUintUnsafe[uint32](b)
+	if prot != ProtocolId {
+		return 0, 0, nil, ErrInvalidProtocolId
+	}
+	sender, b = ShiftUintUnsafe[PeerId](b)
+	cha, b := ShiftUintUnsafe[Channel](b)
+	return sender, cha, b, nil
 }
