@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/StoneTrench/CovarexEngine/engine/core/warning"
 )
 
 var (
@@ -22,29 +24,27 @@ func Translate(key string, args ...any) (text string, err error) {
 		return fmt.Sprintf(format, args...), nil
 	}
 	if format, exists := language_fallback_map[key]; exists {
-		return fmt.Sprintf(format, args...), fmt.Errorf("%w: key %s", ErrFallbackTranslation, key)
+		return fmt.Sprintf(format, args...), warning.Wrap(fmt.Errorf("%w: key %s", ErrFallbackTranslation, key))
 	}
-	return key, fmt.Errorf("%w: key %s", ErrMissingTranslation, key)
+	return key, warning.Wrap(fmt.Errorf("%w: key %s", ErrMissingTranslation, key))
 }
 
-// TranslateSlog translates the key, and instead of returning any issues, just directly emits them using slog.
-func TranslateSlog(key string, args ...any) string {
+// TranslateLog translates the key, and instead of returning any issues, just directly emits them using slog.
+func TranslateLog(log *slog.Logger, key string, args ...any) string {
 	value, err := Translate(key, args...)
 
 	if err != nil {
-		if errors.Is(err, ErrConflictingId) {
-			slog.Warn(err.Error())
-		} else if errors.Is(err, ErrFallbackTranslation) {
-			slog.Warn(err.Error())
-		} else if errors.Is(err, ErrMissingTranslation) {
-			slog.Error(err.Error())
+		if warning.Is(err) {
+			log.Warn("translation failed", "error", err)
+		} else {
+			log.Error("translation failed", "error", err)
 		}
 	}
 
 	return value
 }
 
-func append_lang(src map[string]string, dst map[string]string) error {
+func appendLang(src map[string]string, dst map[string]string) error {
 	err_list := []error{}
 	for k, new_value := range src {
 		if original, exists := dst[k]; exists {
@@ -53,16 +53,22 @@ func append_lang(src map[string]string, dst map[string]string) error {
 		dst[k] = new_value
 	}
 
-	return errors.Join(err_list...)
+	return warning.Wrap(errors.Join(err_list...))
 }
 
-// Append adds the map (id -> translation) to the language_map.
+// Append appends the map (id -> translation) to the main localization map.
+//
 // If mapping contains a new translation for an id, the old one is overwritten.
 func Append(mapping map[string]string) error {
-	return append_lang(mapping, language_map)
+	return appendLang(mapping, language_map)
 }
+
+// AppendFallback appends the map (id -> translation) to the fallback localization map.
+// Useful for when a main localization is incomplete.
+//
+// If mapping contains a new translation for an id, the old one is overwritten.
 func AppendFallback(mapping map[string]string) error {
-	return append_lang(mapping, language_fallback_map)
+	return appendLang(mapping, language_fallback_map)
 }
 
 // ClearAll clears the fallback map and the main map, after which everything has to be re-appended.
