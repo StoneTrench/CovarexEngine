@@ -97,6 +97,11 @@ func (p *Pool) isNotClosed() error {
 	return nil
 }
 
+// JobCount returns the number of jobs still in the queue.
+func (p *Pool) JobCount() int {
+	return len(p.jobs)
+}
+
 // Submit submits a job to the queue.
 //
 // If the queue is full, blocks the thread until it can submit to the queue.
