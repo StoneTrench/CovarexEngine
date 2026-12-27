@@ -2,7 +2,6 @@ package platform
 
 import (
 	"fmt"
-	"runtime"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -11,67 +10,87 @@ import (
 type Mode uint8
 
 const (
-	MODE_UNKNOWN Mode = iota
+	ModeUnknown Mode = iota
 
-	MODE_RELEASE
-	MODE_DEBUG
+	ModeRelease
+	ModeDebug
 )
 
 var (
-	build_name  string = ""
-	build_mode  string = ""
-	build_built string = ""
+	buildname string = ""
+	buildmode string = ""
+	buildtime string = ""
 
-	build_tag    string = ""
-	build_commit string = ""
+	buildtag    string = ""
+	buildcommit string = ""
+
+	buildos   string = ""
+	buildarch string = ""
 )
 
+// GetName returns the name this application was built with.
 func GetName() string {
-	return build_name
+	return buildname
 }
+
+// GetTag returns the git tag version for this build.
 func GetTag() *semver.Version {
-	v, err := semver.NewVersion(build_tag)
+	v, err := semver.NewVersion(buildtag)
 	if err != nil {
 		return semver.MustParse("0.0.0-untracked")
 	}
 	return v
 }
+
+// GetCommit returns the git commit for this build.
 func GetCommit() string {
-	return build_commit
+	return buildcommit
 }
+
+// GetMode returns the mode this application was built with.
 func GetMode() Mode {
-	switch build_mode {
+	switch buildmode {
 	case "release":
-		return MODE_RELEASE
+		return ModeRelease
 	case "debug":
-		return MODE_DEBUG
+		return ModeDebug
 
 	case "true":
-		return MODE_RELEASE
+		return ModeRelease
 	case "false":
-		return MODE_DEBUG
+		return ModeDebug
 	}
-	return MODE_UNKNOWN
+	return ModeUnknown
 }
+
+// GetBuilt returns the timestamp when the application was built.
 func GetBuilt() time.Time {
-	t, err := time.Parse(time.DateTime, build_built)
+	t, err := time.Parse(time.DateTime, buildtime)
 	if err != nil {
 		return time.Time{}
 	}
 	return t
 }
+
+// GetTarget returns the target operating system and architecture.
 func GetTarget() string {
-	return fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH)
+	return fmt.Sprintf("%s/%s", GetTargetOS(), GetTargetArch())
 }
+
+// GetTargetOS returns the target operating system.
 func GetTargetOS() string {
-	return runtime.GOOS
+	return buildos
 }
+
+// GetTargetArch returns the target architecture.
 func GetTargetArch() string {
-	return runtime.GOARCH
+	return buildarch
 }
+
+// GetApplicationLabel returns a formatted string, containing the name, version, commit, build timestamp, target, and build mode for this application.
 func GetApplicationLabel() string {
 	var suffix = ""
-	if GetMode() == MODE_DEBUG {
+	if GetMode() == ModeDebug {
 		suffix = " Debug"
 	}
 	return fmt.Sprintf("%s v%s %s (%s) %s%s",
