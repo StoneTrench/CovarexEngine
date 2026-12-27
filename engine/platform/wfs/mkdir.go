@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"slices"
 )
 
 type MkdirFS interface {
@@ -11,6 +12,7 @@ type MkdirFS interface {
 	Mkdir(name string) error
 }
 
+// Mkdir tries to call Mkdir on the given fs, and returns ErrUnsupported if it cannot find the method.
 func Mkdir(fsys fs.FS, name string) error {
 	msys, ok := fsys.(MkdirFS)
 	if !ok {
@@ -18,6 +20,10 @@ func Mkdir(fsys fs.FS, name string) error {
 	}
 	return msys.Mkdir(name)
 }
+
+// MkdirAll incrementally creates the directories that do not exist inside name.
+//
+// If the directory already exists, returns nil. If mkdir fails to create a directory, returns an error.
 func MkdirAll(fsys fs.FS, name string) error {
 	msys, ok := fsys.(MkdirFS)
 	if !ok {
@@ -29,8 +35,7 @@ func MkdirAll(fsys fs.FS, name string) error {
 		dirs = append(dirs, dir)
 	}
 
-	for i := len(dirs) - 1; i >= 0; i-- {
-		dir := dirs[i]
+	for _, dir := range slices.Backward(dirs) {
 		if err := msys.Mkdir(dir); err != nil {
 			info, statErr := fs.Stat(fsys, dir)
 			if statErr != nil || !info.IsDir() {

@@ -1,3 +1,4 @@
+// Package platform is the lowest level of the engine.
 package platform
 
 import (
