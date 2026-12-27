@@ -31,7 +31,7 @@ type json_v1 struct {
 	} `json:"compat"`
 }
 
-// GuestModuleHeader is the header of
+// GuestModuleHeader is the header of a module.
 type GuestModuleHeader struct {
 	// ModuleId is the unique identifier of the module. Between updates this should stay the same.
 	// It is used to find the module, and is the name assigned to the guest wasm module.
@@ -88,7 +88,7 @@ func ParseDependencies(dst map[string]semver.Constraints, src map[string]string)
 	}
 
 	for mod_id, vrsn := range src {
-		if err := resources.IsNameInvalidError(mod_id); err != nil {
+		if err := resources.CheckName(mod_id); err != nil {
 			return err
 		}
 		v, err := semver.NewConstraint(vrsn)
@@ -150,7 +150,7 @@ func parse_json_v1(data_json []byte, out *GuestModuleHeader) error {
 	}
 
 	*out = GuestModuleHeader{}
-	if err := resources.IsNameInvalidError(head.ModuleId); err != nil {
+	if err := resources.CheckName(head.ModuleId); err != nil {
 		return fmt.Errorf("modid: %w", err)
 	}
 	out.ModuleId = head.ModuleId
