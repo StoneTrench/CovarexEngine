@@ -20,7 +20,7 @@ func compressAndRemove(fsys fs.FS, srcPath, dstPath string) error {
 	}
 	defer srcFile.Close()
 
-	dstFile, err := wfs.Create(fsys, dstPath)
+	dstFile, err := wfs.CreateUnique(fsys, dstPath)
 	if err != nil {
 		return fmt.Errorf("failed to create new file: %w", err)
 	}
@@ -43,22 +43,21 @@ func compressAndRemove(fsys fs.FS, srcPath, dstPath string) error {
 // ArchivePrevious archives the previous latest log file with gzip. The archive name contains a timestamp of when it was last modified.
 //
 // If there is no previous log file, returns nil.
-func ArchivePrevious(fsys fs.FS, logDir, latest string) error {
-	latestPath := path.Join(logDir, latest)
-
-	err := wfs.MkdirAll(fsys, logDir)
+func ArchivePrevious(fsys fs.FS, name string) error {
+	dir := path.Dir(name)
+	err := wfs.MkdirAll(fsys, dir)
 	if err != nil {
 		return err
 	}
 
 	// Check if latest exists
-	stat, err := fs.Stat(fsys, latestPath)
+	stat, err := fs.Stat(fsys, name)
 	if err != nil {
 		return nil
 	}
 
-	archiveName := path.Join(logDir, fmt.Sprintf("log-%s.log.gz", stat.ModTime().Format("2006-01-02_15-04-05")))
-	if err := compressAndRemove(fsys, latestPath, archiveName); err != nil {
+	archiveName := path.Join(dir, fmt.Sprintf("log-%s.log.gz", stat.ModTime().Format(wfs.StampFileTime)))
+	if err := compressAndRemove(fsys, name, archiveName); err != nil {
 		return fmt.Errorf("failed to archive old log: %w", err)
 	}
 
@@ -66,16 +65,15 @@ func ArchivePrevious(fsys fs.FS, logDir, latest string) error {
 }
 
 // NewWriter creates a new file with name, inside of the log directory, and wraps it in a MultiWriter along with Stdout.
-func NewWriter(fsys fs.FS, logDir, latest string) (file io.WriteCloser, err error) {
-	latestPath := path.Join(logDir, latest)
-
-	err = wfs.MkdirAll(fsys, logDir)
+func NewWriter(fsys fs.FS, name string) (file io.WriteCloser, err error) {
+	dir := path.Dir(name)
+	err = wfs.MkdirAll(fsys, dir)
 	if err != nil {
 		return nil, err
 	}
 
 	// No defer file.Close() because this stays open for the entire time the process is running
-	file, err = wfs.Create(fsys, latestPath)
+	file, err = wfs.Create(fsys, name)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create log file: %w", err)
 	}
@@ -90,16 +88,16 @@ func NewWriter(fsys fs.FS, logDir, latest string) (file io.WriteCloser, err erro
 }
 
 // NewLogger archives the previous log file, then it creates a new logger and a latest log file, and returns the logger.
-func NewLogger(fsys fs.FS, logDir, latest string) (*slog.Logger, error) {
-	err := ArchivePrevious(fsys, logDir, latest)
+func NewLogger(fsys fs.FS, name string) (*slog.Logger, error) {
+	err := ArchivePrevious(fsys, name)
 	if err != nil {
 		return nil, err
 	}
-	stream, err := NewWriter(fsys, logDir, latest)
+	stream, err := NewWriter(fsys, name)
 	if err != nil {
 		return nil, err
 	}
-	return slog.New(slog.NewJSONHandler(stream, nil)), nil
+	return slog.New(NewBracketHandler(stream)), nil
 }
 
 type multiWriteCloser struct{ io.Writer }
