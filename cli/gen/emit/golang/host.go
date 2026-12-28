@@ -22,7 +22,7 @@ var _ Emitter = (*HostEmitter)(nil)
 func (g *HostEmitter) Emit(folder string, m []parser.Module) error {
 	g.folder = path.Join(folder, "host")
 
-	err_list := []error{}
+	var err_list []error
 	for i := range m {
 		if err := g.emitModule(m[i]); err != nil {
 			err_list = append(err_list, err)
@@ -98,7 +98,7 @@ func copyBufferToGuest(ctx context.Context, mod api.Module, buffer *[]byte, opp,
 	for _, field := range m.Types {
 		writeTypeDeclaration(g.w, field)
 	}
-	err_list := []error{}
+	var err_list []error
 	for _, field := range m.Funcs {
 		if err := g.emitFunc(m, field); err != nil {
 			err_list = append(err_list, err)
@@ -108,7 +108,7 @@ func copyBufferToGuest(ctx context.Context, mod api.Module, buffer *[]byte, opp,
 	return errors.Join(err_list...)
 }
 func (g *HostEmitter) emitFunc(module parser.Module, f parser.FuncDecl) error {
-	err_list := []error{}
+	var err_list []error
 	g.namecounter = 0
 
 	callback := g.Next(types.NewAnonymous("any"))

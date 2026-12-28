@@ -67,7 +67,7 @@ func cli(input *config) error {
 }
 
 func emit_modules(modules []parser.Module, emitters []emit.Emitter, folder, lang string) error {
-	err_list := []error{}
+	var err_list []error
 	for i := range emitters {
 		if err := emitters[i].Emit(path.Join(folder, lang), modules); err != nil {
 			err_list = append(err_list, fmt.Errorf("emitter %d failed: %w", i, err))

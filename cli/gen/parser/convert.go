@@ -61,7 +61,7 @@ func convert_module(modules *[]cnv_module, t *astModule) error {
 		Funcs:   nil,
 	}
 	imported := []cnv_module{}
-	err_list := []error{}
+	var err_list []error
 
 	// Initialize
 	for _, d := range t.Decls {
