@@ -12,8 +12,10 @@ type SubId uint16
 type Handler[T any] func(e T)
 
 // Signal is an event handler that has subscriber functions that it calls when this event is emitted.
-//
 // The default initializer for a signal is ready for use.
+// It is thread safe, and calls the subscribed handlers inline when emitting an event.
+//
+// You can think of a signal as a function pointer callback, that can call multiple functions at once.
 type Signal[T any] struct {
 	mu sync.RWMutex
 
@@ -40,11 +42,6 @@ func (e *Signal[T]) Emit(event T) {
 	}
 }
 
-// EmitAsync calls Emit inside a goroutine.
-func (e *Signal[T]) EmitAsync(event T) {
-	go e.Emit(event)
-}
-
 // Subscribe adds a subscriber to the signal, and returns the corresponding subscriber id.
 func (e *Signal[T]) Subscribe(fn Handler[T]) SubId {
 	e.mu.Lock()
@@ -67,10 +64,10 @@ func (e *Signal[T]) Link(child *Signal[T]) SubId {
 	})
 }
 
-// Unsub removes the subscribed handler. It uses swap-remove, where it replaces the removed element with the last element and shrinks the handler array by 1.
+// Unsubscribe removes the subscribed handler. It uses swap-remove, where it replaces the removed element with the last element and shrinks the handler array by 1.
 //
 // If a handler is unsubscribed after the snapshot is taken, but before they run, it will still run once.
-func (e *Signal[T]) Unsub(id SubId) {
+func (e *Signal[T]) Unsubscribe(id SubId) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	last := len(e.ids) - 1
