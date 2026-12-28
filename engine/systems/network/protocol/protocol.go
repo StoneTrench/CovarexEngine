@@ -8,7 +8,7 @@ package protocol
 import (
 	"encoding/binary"
 	"fmt"
-	"net"
+	"io"
 	"unsafe"
 )
 
@@ -69,7 +69,7 @@ func ShiftUint[T ~uint8 | ~uint16 | ~uint32 | ~uint64](b []byte) (T, []byte, err
 }
 
 // WriteWithHeader writes a payload with the protocol header to the connection.
-func WriteWithHeader(conn *net.UDPConn, senderId PeerId, channel Channel, payload []byte) (int, error) {
+func WriteWithHeader(conn io.Writer, senderId PeerId, channel Channel, payload []byte) (int, error) {
 	n := SizeofHeaderPacket + len(payload)
 
 	if n > SizeofPacket {
@@ -88,7 +88,7 @@ func WriteWithHeader(conn *net.UDPConn, senderId PeerId, channel Channel, payloa
 }
 
 // ReadWithHeader reads from the connection, and returns the header plus the payload.
-func ReadWithHeader(conn *net.UDPConn) (sender PeerId, channel Channel, payload []byte, err error) {
+func ReadWithHeader(conn io.Reader) (sender PeerId, channel Channel, payload []byte, err error) {
 	// Using UDP, as long as no packets are lost, each write corresponds to one read.
 
 	b := make([]byte, SizeofPacket)
