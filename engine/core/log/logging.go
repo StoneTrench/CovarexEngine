@@ -120,7 +120,7 @@ func (m *multiWriteCloser) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 func (m *multiWriteCloser) Close() error {
-	err_list := []error{}
+	var err_list []error
 	for _, w := range m.writers {
 		if c, ok := w.(io.WriteCloser); ok {
 			err := c.Close()

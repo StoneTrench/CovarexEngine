@@ -35,7 +35,7 @@ func InstantiateHostModules(ctx context.Context, rt wazero.Runtime, bindings []H
 		m.NewFunctionBuilder().WithFunc(b.Method).Export(b.Name)
 	}
 
-	err_list := []error{}
+	var err_list []error
 	for name, m := range modules {
 		comp, err := m.Compile(ctx)
 		if err != nil {
