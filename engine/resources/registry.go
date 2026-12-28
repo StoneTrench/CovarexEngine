@@ -45,31 +45,8 @@ A:
 
 */
 
-type RegistryErr[T any, I constraints.Integer] struct {
-	RegName    string
-	RegFrozen  bool
-	RegValid   bool
-	RegVersion uint32
-	Ops        string
-	Err        error
-}
-
-func (e *RegistryErr[T, I]) Error() string {
-	return fmt.Sprintf("registry (name:%q,frozen:%v,valid:%v,version:%d): operation %s: %s",
-		e.RegName, e.RegFrozen, e.RegValid, e.RegVersion,
-		e.Ops, e.Err.Error(),
-	)
-}
-
 func new_error[T any, I constraints.Integer](reg *Registry[T, I], op string, err error) error {
-	return &RegistryErr[T, I]{
-		RegName:    reg.name,
-		RegFrozen:  reg.is_frozen,
-		RegValid:   reg.is_id_valid,
-		RegVersion: reg.version,
-		Ops:        op,
-		Err:        err,
-	}
+	return fmt.Errorf("registry (name:%q,frozen:%v,valid:%v,version:%d): operation %s: %w", reg.name, reg.is_frozen, reg.is_id_valid, reg.version, op, err)
 }
 func new_errorf[T any, I constraints.Integer](reg *Registry[T, I], op string, format string, args ...any) error {
 	return new_error(reg, op, fmt.Errorf(format, args...))
@@ -136,10 +113,7 @@ func (r *Registry[T, I]) Register(mod string, name string, resource T) (string, 
 	if r.is_frozen {
 		return "", new_errorf(r, "register", REG_ERR_FROZEN)
 	}
-	ident, err := NameToIdentifier(mod, name)
-	if err != nil {
-		return "", new_error(r, "register", err)
-	}
+	ident := fmt.Sprintf("%s:%s", mod, name)
 	if _, exists := r.resources[ident]; exists {
 		return "", new_errorf(r, "register", REG_ERR_EXIST_IDENT, ident)
 	}

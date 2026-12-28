@@ -62,13 +62,18 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	// Archive the old log file and create a new one. This creates a new slog logger and sets it as default.
-	err = log.InitDefault(fsys, "logs", "latest.log")
+
+	// Archive the old log file and create a new one. This creates a new slog logger.
+	logger, err := log.NewLogger(fsys, "logs", "latest.log")
 	if err != nil {
 		panic(err)
 	}
 
-	slog.Info(platform.GetApplicationLabel())
+	// This sets it as the global default.
+	slog.SetDefault(logger)
+
+	// Print the name of the application.
+	logger.Info(platform.GetApplicationLabel())
 }
 
 ```

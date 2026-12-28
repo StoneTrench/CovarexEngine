@@ -11,7 +11,6 @@ import (
 )
 
 /*
-
   owner group others
 0	000
 1	001	             execute
@@ -21,8 +20,6 @@ import (
 5	101	read         execute
 6	110	read  write
 7	111	read  write  execute
-
-
 */
 
 var ErrMountName = errors.New("mount names must be single path elements")
@@ -45,7 +42,7 @@ var (
 	_ RemoveFS    = (*MountedFS)(nil)
 )
 
-func NewCompositeFS() *MountedFS {
+func NewMountedFS() *MountedFS {
 	return &MountedFS{m: make(map[string]fs.FS)}
 }
 

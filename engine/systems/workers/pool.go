@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"sync"
-	"time"
 
 	"github.com/StoneTrench/CovarexEngine/engine/core/events"
 )
@@ -30,13 +29,10 @@ type Pool struct {
 
 	jobs chan Job
 
-	mu_closed sync.Mutex
-	is_closed bool
-
-	worker_wg sync.WaitGroup
-	once      sync.Once
-
-	SignalError events.Signal[error]
+	muClose         sync.RWMutex
+	isClosed        bool
+	workerWaitGroup sync.WaitGroup
+	SignalError     events.Signal[error]
 }
 
 // NewPool creates and initializes a new pool.
@@ -44,81 +40,78 @@ type Pool struct {
 // When timeout duration is 0, then there is no timeout, jobs get an unlimited amount of execution time.
 //
 // Workers exist until the pool is destroyed, and they are only created when the pool is created. Therefore their worker ids are stable.
-func NewPool(parent context.Context, worker_count uint, timeout time.Duration) *Pool {
+func NewPool(parent context.Context, workerCount, queueSize uint) *Pool {
 	p := new(Pool)
 
 	p.ctx, p.cancel = context.WithCancel(parent)
-	p.jobs = make(chan Job, worker_count*2)
-	p.worker_wg.Add(int(worker_count))
-	for i := range worker_count {
-		go p.worker(i, timeout)
+	p.jobs = make(chan Job, queueSize)
+	p.workerWaitGroup.Add(int(workerCount))
+	for i := range workerCount {
+		go p.worker(i)
 	}
 
 	return p
 }
 
-func (p *Pool) doJob(wrkr_id uint, job Job, ctx context.Context) {
+func (p *Pool) doJob(workerId uint, job Job) {
 	defer func() {
 		if err := recover(); err != nil {
 			if err, ok := err.(error); ok {
 				// This is separate, because this way it is guaranteed that err will be wrapped and can be unwrapped for error checking.
-				p.SignalError.Emit(fmt.Errorf("worker %d recovered: %w", wrkr_id, err))
+				p.SignalError.Emit(fmt.Errorf("worker %d recovered: %w", workerId, err))
 				return
 			}
-			p.SignalError.Emit(fmt.Errorf("worker %d recovered: %v", wrkr_id, err))
+			p.SignalError.Emit(fmt.Errorf("worker %d recovered: %v", workerId, err))
 
 		}
 	}()
 
-	err := job(ctx, wrkr_id)
+	err := job(p.ctx, workerId)
 	if err != nil {
-		p.SignalError.Emit(fmt.Errorf("worker %d: %w", wrkr_id, err))
+		p.SignalError.Emit(fmt.Errorf("worker %d: %w", workerId, err))
 	}
 }
-func (p *Pool) worker(wrkr_id uint, timeout time.Duration) {
-	defer p.worker_wg.Done()
+func (p *Pool) worker(workerId uint) {
+	defer p.workerWaitGroup.Done()
 
 	for {
 		select {
-		case <-p.ctx.Done():
-			return
 		case job := <-p.jobs:
 			if p.ctx.Err() != nil {
 				return
 			}
-			ctx := p.ctx
-			var cancel func()
-			if timeout > 0 {
-				ctx, cancel = context.WithTimeout(ctx, timeout)
-			}
 
-			p.doJob(wrkr_id, job, ctx)
-
-			if cancel != nil {
-				cancel()
-			}
+			p.doJob(workerId, job)
+		case <-p.ctx.Done():
+			return
 		}
 	}
 }
-func (p *Pool) checkCanSubmit(j Job) error {
-	if j == nil {
-		return ErrNilJob
-	}
-	p.mu_closed.Lock()
-	if p.is_closed {
-		p.mu_closed.Unlock()
+func (p *Pool) isNotClosed() error {
+	p.muClose.RLock()
+	if p.isClosed {
 		return ErrPoolClosed
 	}
-	p.mu_closed.Unlock()
+	p.muClose.RUnlock()
 
 	return nil
+}
+
+// JobCount returns the number of jobs still in the queue.
+func (p *Pool) JobCount() int {
+	return len(p.jobs)
 }
 
 // Submit submits a job to the queue.
 //
 // If the queue is full, blocks the thread until it can submit to the queue.
+//
+// Once the pool is closed, a couple submissions might still succeed, but those jobs will probably be ignored by the workers.
 func (p *Pool) Submit(j Job) error {
-	if err := p.checkCanSubmit(j); err != nil {
+	if j == nil {
+		return ErrNilJob
+	}
+	if err := p.isNotClosed(); err != nil {
 		return err
 	}
 
@@ -133,8 +126,13 @@ func (p *Pool) Submit(j Job) error {
 // TrySubmit submits a job to the queue.
 //
 // If the queue is full, returns an error and doesnt block.
+//
+// Once the pool is closed, a couple submissions might still succeed, but those jobs will probably be ignored by the workers.
 func (p *Pool) TrySubmit(j Job) error {
-	if err := p.checkCanSubmit(j); err != nil {
+	if j == nil {
+		return ErrNilJob
+	}
+	if err := p.isNotClosed(); err != nil {
 		return err
 	}
 
@@ -148,26 +146,40 @@ func (p *Pool) TrySubmit(j Job) error {
 	}
 }
 
-// Close is graceful synchronous shutdown, new jobs cannot be submitted, but existing jobs will get done. This will block the thread until all jobs finish.
-func (p *Pool) Close() {
-	p.once.Do(func() {
-		p.mu_closed.Lock()
-		p.is_closed = true
-		p.mu_closed.Unlock()
+// SubmitOrInline submits a job to the queue.
+//
+// If the queue is full, it executes the job inline.
+//
+// Once the pool is closed, a couple submissions might still succeed, but those jobs will probably be ignored by the workers.
+func (p *Pool) SubmitOrInline(workerId uint, j Job) error {
+	err := p.TrySubmit(j)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, ErrQueueFull) {
+		return err
+	}
 
-		p.worker_wg.Wait()
-		p.cancel()
-	})
+	if p.ctx.Err() != nil {
+		return ErrPoolClosed
+	}
+
+	p.doJob(workerId, j)
+	return nil
 }
 
-// CloseImmediate shuts down the workers and pool immediately, any jobs still in the queue get ignored. This will block the thread until all workers die.
-func (p *Pool) CloseImmediate() {
-	p.once.Do(func() {
-		p.mu_closed.Lock()
-		p.is_closed = true
-		p.mu_closed.Unlock()
+// Close cancels the worker context which stops workers from starting new jobs. Once all the workers have finished, it stops blocking the caller thread.
+// Any submissions that were underway when the pool began closing down will finish, but
+func (p *Pool) Close() error {
+	p.muClose.Lock()
+	if p.isClosed {
+		p.muClose.Unlock()
+		return ErrPoolClosed
+	}
+	p.isClosed = true
+	p.muClose.Unlock()
 
-		p.cancel()
-		p.worker_wg.Wait()
-	})
+	p.cancel()
+	p.workerWaitGroup.Wait()
+	return nil
 }

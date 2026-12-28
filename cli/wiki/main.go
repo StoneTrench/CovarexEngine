@@ -57,7 +57,7 @@ func generate(c *config) error {
 		return err
 	}
 
-	log := logger.New(logger.DebugLevel)
+	log := logger.New(logger.InfoLevel)
 
 	err_list := []error{}
 	for _, pkg := range pkgs {

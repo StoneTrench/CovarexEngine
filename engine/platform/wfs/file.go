@@ -1,13 +1,11 @@
 package wfs
 
 import (
-	"errors"
 	"io"
 	"io/fs"
 )
 
-var ErrNotImplemented = errors.New("not implemented")
-
+// File is an extension of fs.File with an io.Writer interface.
 type File interface {
 	fs.File
 	io.Writer

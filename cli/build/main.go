@@ -67,12 +67,15 @@ func main() {
 	echo("%s v%s %s (%s) %s/%s", c.ProjectName, tag, commit, built, c.TargetOS, c.TargetARCH)
 
 	pairs := [][2]string{
-		{"build_name", c.ProjectName},
-		{"build_mode", strconv.FormatBool(c.Release)},
-		{"build_built", built},
+		{"buildname", c.ProjectName},
+		{"buildmode", strconv.FormatBool(c.Release)},
+		{"buildtime", built},
 
-		{"build_tag", tag},
-		{"build_commit", commit},
+		{"buildtag", tag},
+		{"buildcommit", commit},
+
+		{"buildos", c.TargetOS},
+		{"buildarch", c.TargetARCH},
 	}
 	var b strings.Builder
 	for _, p := range pairs {
