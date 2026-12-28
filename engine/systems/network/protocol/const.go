@@ -2,12 +2,16 @@ package protocol
 
 import "unsafe"
 
-//#region Types
-
 // ProtocolId is the prefix for every packet, if this doesn't match, the packet is discarded.
 const ProtocolId uint32 = 0x7ba304f9
+
 // ProtocolVersion is incremented on breaking changes.
 const ProtocolVersion uint32 = 0
+
+const WindowSize int = 100
+const WindowCycle int = (1 << (SizeofSeqNum * 8)) - 4
+
+//#region Types
 
 const SizeofProtocolId = int(unsafe.Sizeof(ProtocolId))
 const SizeofProtocolVersion = int(unsafe.Sizeof(ProtocolVersion))
@@ -27,9 +31,9 @@ const SizeofUint64 = int(unsafe.Sizeof(uint64(0)))
 
 // https://en.wikipedia.org/wiki/User_Datagram_Protocol#UDP_datagram_structure
 
-const SizeofPacket = int(1600)
+const SizeofPacket int = 1600
 
-const MaxChunkCount = int(1 << 10)
+const MaxChunkCount int = 1 << 10
 
 const SizeofHeaderPacket = SizeofProtocolId + SizeofPeerId + SizeofChannel
 const SizeofPayloadPacket = SizeofPacket - SizeofHeaderPacket
@@ -41,10 +45,10 @@ const SizeofHeaderReliable = SizeofPacketType + SizeofSeqNum
 
 //#region Control
 
-const SizeofControlACK = SizeofHeaderPacket + SizeofHeaderControl + SizeofSeqNum
-const SizeofControlSetPeerId = SizeofHeaderPacket + SizeofHeaderControl + SizeofPeerId
-const SizeofControlPing = SizeofHeaderPacket + SizeofHeaderControl
-const SizeofControlDisc = SizeofHeaderPacket + SizeofHeaderControl
+const SizeofControlACK = SizeofHeaderControl + SizeofSeqNum
+const SizeofControlSetPeerId = SizeofHeaderControl + SizeofPeerId
+const SizeofControlPing = SizeofHeaderControl
+const SizeofControlDisc = SizeofHeaderControl
 
 const SizeofReliableControlACK = SizeofHeaderReliable + SizeofControlACK
 const SizeofReliableControlSetPeerId = SizeofHeaderReliable + SizeofControlSetPeerId
