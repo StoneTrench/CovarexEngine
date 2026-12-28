@@ -3,6 +3,7 @@ package log
 
 import (
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -81,7 +82,7 @@ func NewWriter(fsys fs.FS, name string) (file io.WriteCloser, err error) {
 	if file == nil {
 		file = os.Stdout
 	} else {
-		file = multiWriteCloser{io.MultiWriter(os.Stdout, file)}
+		file = &multiWriteCloser{writers: []io.Writer{os.Stdout, file}}
 	}
 
 	return file, nil
@@ -100,8 +101,33 @@ func NewLogger(fsys fs.FS, name string) (*slog.Logger, error) {
 	return slog.New(NewBracketHandler(stream)), nil
 }
 
-type multiWriteCloser struct{ io.Writer }
+type multiWriteCloser struct {
+	writers []io.Writer
+}
 
 var _ io.WriteCloser = (*multiWriteCloser)(nil)
 
-func (multiWriteCloser) Close() error { return nil }
+func (m *multiWriteCloser) Write(b []byte) (int, error) {
+	for _, w := range m.writers {
+		n, err := w.Write(b)
+		if err != nil {
+			return n, err
+		}
+		if n != len(b) {
+			return n, io.ErrShortWrite
+		}
+	}
+	return len(b), nil
+}
+func (m *multiWriteCloser) Close() error {
+	err_list := []error{}
+	for _, w := range m.writers {
+		if c, ok := w.(io.WriteCloser); ok {
+			err := c.Close()
+			if err != nil {
+				err_list = append(err_list, err)
+			}
+		}
+	}
+	return errors.Join(err_list...)
+}
