@@ -105,17 +105,14 @@ func Test(t *testing.T) {
 	tick := time.NewTicker(time.Millisecond * 10)
 	defer tick.Stop()
 	index := 0
-	for {
-		select {
-		case <-tick.C:
-			err := pa.SendReliable(0, []byte(fmt.Sprintf("dingus %d", index)))
-			if err != nil {
-				if errors.Is(err, emulator.ErrNetworkClosed) {
-					return
-				}
-				// a.Logger().Error("send failed", "error", err)
+	for range tick.C {
+		err := pa.SendReliable(0, fmt.Appendf(nil, "dingus %d", index))
+		if err != nil {
+			if errors.Is(err, emulator.ErrNetworkClosed) {
+				return
 			}
-			index++
+			// a.Logger().Error("send failed", "error", err)
 		}
+		index++
 	}
 }
