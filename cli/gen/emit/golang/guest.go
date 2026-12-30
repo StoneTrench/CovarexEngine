@@ -22,7 +22,7 @@ var _ Emitter = (*GuestEmitter)(nil)
 func (g *GuestEmitter) Emit(folder string, m []parser.Module) error {
 	g.folder = path.Join(folder, "guest")
 
-	err_list := []error{}
+	var err_list []error
 	for i := range m {
 		if err := g.emitModule(m[i]); err != nil {
 			err_list = append(err_list, err)
@@ -64,7 +64,7 @@ func wasmBufferConsume(buffer *[]byte, size int) {
 			fmt.Fprintf(g.w, "func wasm%s();\n", naming.ToPascalCase(field.Name))
 		}
 	}
-	err_list := []error{}
+	var err_list []error
 	for _, field := range m.Funcs {
 		if err := g.emitFunc(field); err != nil {
 			err_list = append(err_list, err)
@@ -74,7 +74,7 @@ func wasmBufferConsume(buffer *[]byte, size int) {
 	return errors.Join(err_list...)
 }
 func (g *GuestEmitter) emitFunc(f parser.FuncDecl) error {
-	err_list := []error{}
+	var err_list []error
 	g.namecounter = 0
 
 	pname := naming.ToPascalCase(f.Name)

@@ -10,33 +10,6 @@ There is now a generated [github wiki](https://github.com/StoneTrench/CovarexEng
 
 This project is 100% human-slop, any bug or mistake is entirely anthropogenic.
 
-## Features
-
-Platform:
-
-- Embedded read-only filesystem wrapper.
-- Pull version info from the github repository during build and embed that into the project.
-
-Core:
-
-- Event system: Signals that you can subscribe to.
-- Logger system that uses slog in the background.
-- Math: `Vec2`, `Vec3`, `Quat`, `Mat4x4` are all generic.
-
-Resources:
-
-- Configuration module.
-- Language translation module.
-- Resource registry module.
-
-System:
-
-- Entity component system (without the system for now, still working on that).
-- Mod dependency issue analyzer.
-- WASM ABI binding generator compatible host module builder for Wazero.
-- UDP based protocol with reliable and split packet support.
-- Worker pool for asyncronous job execution.
-
 ## Planned features
 
 - [ ] Custom rendering pipeline

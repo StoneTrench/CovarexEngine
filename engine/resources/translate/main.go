@@ -45,7 +45,7 @@ func TranslateLog(log *slog.Logger, key string, args ...any) string {
 }
 
 func appendLang(src map[string]string, dst map[string]string) error {
-	err_list := []error{}
+	var err_list []error
 	for k, new_value := range src {
 		if original, exists := dst[k]; exists {
 			err_list = append(err_list, fmt.Errorf("%w: %q was replaced by %q", ErrConflictingId, original, new_value))
