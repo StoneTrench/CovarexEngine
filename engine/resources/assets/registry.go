@@ -119,7 +119,7 @@ func (r *Registry[T]) GetByIndex(index int) (*T, error) {
 	return &r.entries[index], nil
 }
 
-func (r *Registry[T]) Enumerate() iter.Seq2[int, T] {
+func (r *Registry[T]) Pairs() iter.Seq2[int, T] {
 	r.mu.RLock()
 	entries := slices.Clone(r.entries)
 	r.mu.RUnlock()
@@ -127,6 +127,19 @@ func (r *Registry[T]) Enumerate() iter.Seq2[int, T] {
 	return func(yield func(int, T) bool) {
 		for i, e := range entries {
 			if !yield(i, e) {
+				return
+			}
+		}
+	}
+}
+func (r *Registry[T]) All() iter.Seq[T] {
+	r.mu.RLock()
+	entries := slices.Clone(r.entries)
+	r.mu.RUnlock()
+
+	return func(yield func(T) bool) {
+		for _, e := range entries {
+			if !yield(e) {
 				return
 			}
 		}
