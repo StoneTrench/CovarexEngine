@@ -1,3 +1,4 @@
+// Package assets has an asset registry.
 package assets
 
 import (
