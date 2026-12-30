@@ -3,6 +3,7 @@ package events
 
 import (
 	"errors"
+	"slices"
 	"sync"
 )
 
@@ -34,8 +35,7 @@ type Signal[T any] struct {
 // It takes a snapshot of the handlers and calls them with the event. If a handler is unsubscribed after the snapshot is taken, but before they run, it will still run once.
 func (e *Signal[T]) Emit(event T) error {
 	e.mu.RLock()
-	handlers := make([]Handler[T], len(e.fns))
-	copy(handlers, e.fns)
+	handlers := slices.Clone(e.fns)
 	e.mu.RUnlock()
 
 	var errlist []error
