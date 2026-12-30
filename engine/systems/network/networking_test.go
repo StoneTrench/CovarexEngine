@@ -17,8 +17,9 @@ func Test(t *testing.T) {
 		t.Error(err)
 		return
 	}
-	eh1 := server.PacketSource.Subscribe(func(e network.NetworkEvent) {
+	eh1 := server.PacketSource.Subscribe(func(e network.NetworkEvent) error {
 		slog.Info(fmt.Sprintf("Server event: %v", e))
+		return nil
 	})
 	defer server.PacketSource.Unsubscribe(eh1)
 	defer server.Close()
@@ -31,8 +32,9 @@ func Test(t *testing.T) {
 			t.Error(err)
 			return
 		}
-		eh2 := client.PacketSource.Subscribe(func(e network.NetworkEvent) {
+		eh2 := client.PacketSource.Subscribe(func(e network.NetworkEvent) error {
 			slog.Info(fmt.Sprintf("Client event: %v", e))
+			return nil
 		})
 		defer client.PacketSource.Unsubscribe(eh2)
 		defer client.Close()
