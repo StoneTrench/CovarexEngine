@@ -412,7 +412,7 @@ func (c *CommonEmitter) wireArray(name Name) error {
 	index := c.Next(name.Type.Type0)
 
 	if c.mode == WireModeRead {
-		fmt.Fprintf(c.w, "%s:=make(%s,%d);\n", name, stringType(name.Type), name.Type.Count)
+		fmt.Fprintf(c.w, "%s:=%s{};\n", name, stringType(name.Type))
 	}
 	fmt.Fprintf(c.w, "for %s := range %d {\n", index, name.Type.Count)
 	if c.mode == WireModeWrite {
