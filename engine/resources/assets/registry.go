@@ -72,7 +72,7 @@ func (r *Registry[T]) implRegister(ident string, entry T) (int, error) {
 }
 func (r *Registry[T]) implGetByIdent(ident string) (int, error) {
 	index, exists := r.mapping[ident]
-	if exists {
+	if !exists {
 		return -1, r.errorf("%w: %v", ErrRegistryEntryNotFound, ident)
 	}
 
