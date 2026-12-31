@@ -3,6 +3,7 @@ package modding
 import (
 	"errors"
 	"fmt"
+	"iter"
 )
 
 var (
@@ -13,39 +14,57 @@ var (
 )
 
 type HeaderCollection struct {
-	Headers []GuestModuleHeader
-	IdMap   map[string]int
+	headers []GuestModuleHeader
+	mapping map[string]int
 }
 
 // Len returns the number of headers this collection contains.
 func (h *HeaderCollection) Len() int {
-	return len(h.Headers)
+	return len(h.headers)
+}
+func (h *HeaderCollection) All() iter.Seq[GuestModuleHeader] {
+	return func(yield func(GuestModuleHeader) bool) {
+		for _, h := range h.headers {
+			if !yield(h) {
+				return
+			}
+		}
+	}
+}
+func (h *HeaderCollection) Pairs() iter.Seq2[int, GuestModuleHeader] {
+	return func(yield func(int, GuestModuleHeader) bool) {
+		for i, h := range h.headers {
+			if !yield(i, h) {
+				return
+			}
+		}
+	}
 }
 
 // Init initializes the header collections map.
 func (h *HeaderCollection) Init() *HeaderCollection {
-	h.Headers = make([]GuestModuleHeader, 0)
-	h.IdMap = make(map[string]int)
+	h.headers = make([]GuestModuleHeader, 0)
+	h.mapping = make(map[string]int)
 
 	return h
 }
 
 // Add adds a new header to the map.
 func (h *HeaderCollection) Add(gst GuestModuleHeader) error {
-	if _, exists := h.IdMap[gst.ModuleId]; exists {
+	if _, exists := h.mapping[gst.ModuleId]; exists {
 		return fmt.Errorf("%q already exists: %w", gst.ModuleId, ErrModuleIdDuplicate)
 	}
 
-	id := len(h.Headers)
-	h.Headers = append(h.Headers, gst)
-	h.IdMap[gst.ModuleId] = id
+	id := len(h.headers)
+	h.headers = append(h.headers, gst)
+	h.mapping[gst.ModuleId] = id
 
 	return nil
 }
 
 // FindIndex finds the index of the module with the given id.
 func (h *HeaderCollection) FindIndex(module_id string) (int, error) {
-	if index, exists := h.IdMap[module_id]; exists {
+	if index, exists := h.mapping[module_id]; exists {
 		return index, nil
 	}
 	return -1, fmt.Errorf("%w %q", ErrModuleIdFailedToFind, module_id)
