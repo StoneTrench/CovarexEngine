@@ -20,8 +20,10 @@
 		- Reassembled at the destination and send upwards in one piece
 	- [ ] Client and Server system
 
-- [ ] Searchable
+- [ ] Searchable (Filtering, Queries)
 	- Search system for bindings, settings, items, anything that is searchable
+	- Probably create an interface that searchable things can implement
+	- Or a collection interface who's implementation can speed up queries in the background with lookup tables
 	- [ ] Autocomplete
 	- [ ] Fuzzy string matching
 	- [ ] Exact string matching
