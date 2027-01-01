@@ -18,6 +18,14 @@ This project is 100% human-slop, any bug or mistake is entirely anthropogenic.
 
 ## Usage
 
+If you include this repository as a submodule, make sure to run the git command below, to initialize every submodule recursively:
+
+```sh
+$ git submodule update --init --recursive
+```
+
+How to get started:
+
 ```go
 package main
 
