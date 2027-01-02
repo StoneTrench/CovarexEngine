@@ -1,116 +1,179 @@
 package protocol
 
 import (
-	"encoding/hex"
-	"log/slog"
+	"fmt"
+
+	"github.com/StoneTrench/CovarexEngine/engine/systems/network/protocol/packet"
+	"github.com/StoneTrench/CovarexEngine/engine/systems/network/protocol/reliable"
 )
 
 // Router routes the incoming packets into the appropriate callbacks.
 type Router struct {
-	Log *slog.Logger
+	FnOriginal func(c ChannelId, p PeerId, b []byte) error
+	FnSplit    func(c ChannelId, p PeerId, seq, count, index SeqNum, b []byte) error
+	FnReliable func(c ChannelId, p PeerId, seq SeqNum, b []byte) error
 
-	OnOriginal func(sender PeerId, b []byte) error
-	OnSplit    func(sender PeerId, seq, count, index SeqNum, b []byte) error
-	OnReliable func(sender PeerId, seq SeqNum, b []byte) error
+	FnCtrlACK func(c ChannelId, p PeerId, seq SeqNum) error
 
-	OnCtrlACK func(sender PeerId, seqNum SeqNum) error
-
-	OnCtrlSetPeerId func(sender PeerId, newPeerId PeerId) error
-	OnCtrlPing      func(sender PeerId) error
-	OnCtrlDisco     func(sender PeerId) error
+	FnCtrlSetPeerId func(c ChannelId, p, new PeerId) error
+	FnCtrlPing      func(c ChannelId, p PeerId) error
+	FnCtrlDisco     func(c ChannelId, p PeerId) error
 }
 
 // Handle calls the correct router callback, if it is not nil, for the incoming packet.
-func (s Router) Handle(sender PeerId, b []byte) error {
-	s.Log.Debug("handling", "packet", hex.EncodeToString(b))
-
-	if len(b) > SizeofPacket {
+func (s Router) Handle(b *packet.PacketBuf) error {
+	if b.Len() > SizeofPacket {
 		return ErrPacketTooLarge
 	}
 
-	packetType, b, err := ShiftUint[PacketType](b)
+	protId, err := packet.Consume[uint32](b)
+	if err != nil {
+		return err
+	}
+	if protId != ProtocolId {
+		return ErrInvalidProtocolId
+	}
+	c, err := packet.Consume[ChannelId](b)
+	if err != nil {
+		return err
+	}
+	p, err := packet.Consume[PeerId](b)
+	if err != nil {
+		return err
+	}
+	packetType, err := packet.Consume[PacketType](b)
 	if err != nil {
 		return err
 	}
 
-	s.Log.Debug("handling", "packetType", packetType)
-
 	switch packetType {
 	case PacketTypeControl:
-		controlType, b, err := ShiftUint[ControlType](b)
-		if err != nil {
-			return err
-		}
-		s.Log.Debug("handling", "controlType", controlType)
-		switch controlType {
-		case ControlTypeACK:
-			seq, _, err := ShiftUint[SeqNum](b)
-			if err != nil {
-				return err
-			}
-			s.Log.Debug("handling", "seqNum", seq)
-			s.Log.Debug("calling", "OnCtrlACK", s.OnCtrlACK != nil)
-			if s.OnCtrlACK != nil {
-				return s.OnCtrlACK(sender, seq)
-			}
-		case ControlTypeSetPeerId:
-			peerId, _, err := ShiftUint[PeerId](b)
-			if err != nil {
-				return err
-			}
-			s.Log.Debug("handling", "peerId", peerId)
-			s.Log.Debug("calling", "OnCtrlSetPeerId", s.OnCtrlSetPeerId != nil)
-			if s.OnCtrlSetPeerId != nil {
-				return s.OnCtrlSetPeerId(sender, peerId)
-			}
-		case ControlTypePing:
-			s.Log.Debug("calling", "OnCtrlPing", s.OnCtrlPing != nil)
-			if s.OnCtrlPing != nil {
-				return s.OnCtrlPing(sender)
-			}
-		case ControlTypeDisco:
-			s.Log.Debug("calling", "OnCtrlDisco", s.OnCtrlDisco != nil)
-			if s.OnCtrlDisco != nil {
-				return s.OnCtrlDisco(sender)
-			}
-		default:
-			return ErrInvalidControlType
-		}
+		return s.onControl(c, p, b)
 	case PacketTypeOriginal:
-		s.Log.Debug("calling", "OnOriginal", s.OnOriginal != nil)
-		if s.OnOriginal != nil {
-			return s.OnOriginal(sender, b)
-		}
+		return s.onOriginal(c, p, b)
 	case PacketTypeReliable:
-		seq, b, err := ShiftUint[SeqNum](b)
-		if err != nil {
-			return err
-		}
-		s.Log.Debug("handling", "seqNum", seq)
-		s.Log.Debug("calling", "OnReliable", s.OnReliable != nil)
-		if s.OnReliable != nil {
-			return s.OnReliable(sender, seq, b)
-		}
+		return s.onReliable(c, p, b)
 	case PacketTypeSplit:
-		seq, b, err := ShiftUint[SeqNum](b)
-		if err != nil {
-			return err
-		}
-		count, b, err := ShiftUint[SeqNum](b)
-		if err != nil {
-			return err
-		}
-		index, b, err := ShiftUint[SeqNum](b)
-		if err != nil {
-			return err
-		}
-		s.Log.Debug("handling", "seqNum", seq, "count", count, "index", index)
-		s.Log.Debug("calling", "OnSplit", s.OnSplit != nil)
-		if s.OnSplit != nil {
-			return s.OnSplit(sender, seq, count, index, b)
-		}
-	default:
-		return ErrInvalidPacketType
+		return s.onSplit(c, p, b)
+	}
+	return ErrInvalidPacketType
+}
+
+func (s Router) onOriginal(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnOriginal == nil {
+		return reliable.ErrNilCallback
+	}
+	err := s.FnOriginal(c, p, b.ConsumeRemaining())
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
+	}
+	return nil
+}
+func (s Router) onSplit(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnSplit == nil {
+		return reliable.ErrNilCallback
+	}
+	seq, err := packet.Consume[SeqNum](b)
+	if err != nil {
+		return err
+	}
+	count, err := packet.Consume[SeqNum](b)
+	if err != nil {
+		return err
+	}
+	index, err := packet.Consume[SeqNum](b)
+	if err != nil {
+		return err
+	}
+	err = s.FnSplit(c, p, seq, count, index, b.ConsumeRemaining())
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
+	}
+	return nil
+}
+func (s Router) onReliable(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnReliable == nil {
+		return reliable.ErrNilCallback
+	}
+	seq, err := packet.Consume[SeqNum](b)
+	if err != nil {
+		return err
+	}
+	err = s.FnReliable(c, p, seq, b.ConsumeRemaining())
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
+	}
+	return nil
+}
+func (s Router) onControl(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	controlType, err := packet.Consume[ControlType](b)
+	if err != nil {
+		return err
+	}
+	switch controlType {
+	case ControlTypeACK:
+		return s.onControlAck(c, p, b)
+	case ControlTypeSetPeerId:
+		return s.onControlSetPeerId(c, p, b)
+	case ControlTypePing:
+		return s.onControlPing(c, p, b)
+	case ControlTypeDisco:
+		return s.onControlDisco(c, p, b)
+	}
+	return ErrInvalidControlType
+}
+
+func (s Router) onControlAck(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnCtrlACK == nil {
+		return reliable.ErrNilCallback
+	}
+	seq, err := packet.Consume[SeqNum](b)
+	if err != nil {
+		return err
+	}
+	err = s.FnCtrlACK(c, p, seq)
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
+	}
+	return nil
+}
+func (s Router) onControlSetPeerId(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnCtrlSetPeerId == nil {
+		return reliable.ErrNilCallback
+	}
+	peerId, err := packet.Consume[PeerId](b)
+	if err != nil {
+		return err
+	}
+	err = s.FnCtrlSetPeerId(c, p, peerId)
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
+	}
+	return nil
+}
+func (s Router) onControlPing(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnCtrlPing == nil {
+		return reliable.ErrNilCallback
+	}
+	if b.Len() > 0 {
+		return ErrPacketTooLarge
+	}
+	err := s.FnCtrlPing(c, p)
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
+	}
+	return nil
+}
+func (s Router) onControlDisco(c ChannelId, p PeerId, b *packet.PacketBuf) error {
+	if s.FnCtrlDisco == nil {
+		return reliable.ErrNilCallback
+	}
+	if b.Len() > 0 {
+		return ErrPacketTooLarge
+	}
+	err := s.FnCtrlDisco(c, p)
+	if err != nil {
+		return fmt.Errorf("callback failed: %w", err)
 	}
 	return nil
 }
