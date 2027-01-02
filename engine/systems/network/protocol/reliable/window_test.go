@@ -8,7 +8,7 @@ func testWindow(t *testing.T) *Window[int] {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("NewWindow: \n%s", &w)
+	t.Logf("NewWindow: \n%s", w)
 	return w
 }
 
@@ -35,7 +35,7 @@ func push(t *testing.T, w *Window[int], values ...int) {
 
 func advance(t *testing.T, w *Window[int], shrink bool) {
 	t.Helper()
-	seq, value, filled := w.Advance(shrink)
+	value, filled, seq := w.Advance(shrink)
 	t.Logf("Advance(%t) = (%d, %d, %t): \n%s", shrink, seq, value, filled, w)
 }
 
@@ -66,7 +66,7 @@ func TestWindowWraparound(t *testing.T) {
 
 	for _, seq := range []int{2, 3, 4, 5} {
 		if _, _, err := w.Get(seq); err == nil {
-			t.Fatalf("Get(%d) should fail: sequence was invalidated\n%s", seq, &w)
+			t.Fatalf("Get(%d) should fail: sequence was invalidated\n%s", seq, w)
 		}
 	}
 
@@ -81,7 +81,7 @@ func TestWindowClear(t *testing.T) {
 
 	got, filled, err := w.Clear(1)
 	if err != nil || got != 20 || !filled {
-		t.Fatalf("Clear(1) = (%d, %t, %v)\n%s", got, filled, err, &w)
+		t.Fatalf("Clear(1) = (%d, %t, %v)\n%s", got, filled, err, w)
 	}
 
 	check(t, w, 1, 0, false)
