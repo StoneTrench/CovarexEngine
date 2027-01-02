@@ -3,6 +3,7 @@ package packet
 
 import (
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"unsafe"
 )
@@ -106,8 +107,12 @@ func (p *PacketBuf) UnsafeConsumeBytes(n int) []byte {
 	return v
 }
 
-func (p *PacketBuf) Bytes() []byte {
+func (p *PacketBuf) ConsumeRemaining() []byte {
 	return p.UnsafeConsumeBytes(p.Len())
+}
+
+func (p *PacketBuf) String() string {
+	return fmt.Sprintf("packet[%d](%s)", p.Len(), hex.EncodeToString(p.body))
 }
 
 func Append[T ~uint8 | ~uint16 | ~uint32 | ~uint64](p *PacketBuf, v T) {
