@@ -1,3 +1,4 @@
+// Package protocol combines reliable packet handling and split packet handling with UDP.
 package protocol
 
 import "unsafe"
@@ -18,7 +19,7 @@ const SizeofProtocolVersion = int(unsafe.Sizeof(ProtocolVersion))
 
 const SizeofPeerId = int(unsafe.Sizeof(PeerId(0)))
 const SizeofSeqNum = int(unsafe.Sizeof(SeqNum(0)))
-const SizeofChannel = int(unsafe.Sizeof(Channel(0)))
+const SizeofChannel = int(unsafe.Sizeof(ChannelId(0)))
 const SizeofPacketType = int(unsafe.Sizeof(PacketType(0)))
 const SizeofControlType = int(unsafe.Sizeof(ControlType(0)))
 

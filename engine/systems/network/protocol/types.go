@@ -23,7 +23,7 @@ type PacketType uint8
 type ControlType uint8
 type PeerId uint16
 type SeqNum uint16
-type Channel uint8
+type ChannelId uint8
 
 const (
 	PacketTypeInvalid PacketType = iota
